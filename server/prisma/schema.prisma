@@ -1,0 +1,174 @@
+generator client {
+  provider = "prisma-client-js"
+}
+
+datasource db {
+  provider = "postgresql"
+  url      = env("DATABASE_URL")
+}
+
+model User {
+  id           String    @id @default(uuid())
+  email        String    @unique
+  passwordHash String
+  name         String
+  avatarUrl    String?
+  refreshToken String?
+  createdAt    DateTime  @default(now())
+  updatedAt    DateTime  @updatedAt
+
+  addresses Address[]
+  designs   Design[]
+  orders    Order[]
+
+  @@index([email])
+}
+
+model Address {
+  id            String   @id @default(uuid())
+  userId        String
+  recipientName String
+  line1         String
+  line2         String?
+  city          String
+  state         String
+  zip           String
+  country       String
+  phone         String
+  isDefault     Boolean  @default(false)
+  createdAt     DateTime @default(now())
+  updatedAt     DateTime @updatedAt
+
+  user User @relation(fields: [userId], references: [id], onDelete: Cascade)
+
+  @@index([userId])
+  @@index([userId, isDefault])
+}
+
+model Design {
+  id              String   @id @default(uuid())
+  userId          String
+  editorStateJson String   @db.Text
+  sourceImageKey  String
+  finalImageKey   String?
+  previewKey      String?
+  createdAt       DateTime @default(now())
+  updatedAt       DateTime @updatedAt
+
+  user   User    @relation(fields: [userId], references: [id], onDelete: Cascade)
+  orders Order[]
+
+  @@index([userId])
+  @@index([createdAt])
+}
+
+model Template {
+  id              String   @id @default(uuid())
+  name            String
+  category        String
+  overlayAssetKey String
+  thumbnailKey    String
+  isActive        Boolean  @default(true)
+  createdAt       DateTime @default(now())
+  updatedAt       DateTime @updatedAt
+
+  @@index([category, isActive])
+}
+
+model ProductCatalogItem {
+  id                String   @id @default(uuid())
+  provider          String
+  providerProductId String
+  title             String
+  description       String?
+  type              String
+  thumbnailKey      String?
+  isActive          Boolean  @default(true)
+  createdAt         DateTime @default(now())
+  updatedAt         DateTime @updatedAt
+
+  variants ProductVariant[]
+
+  @@unique([provider, providerProductId])
+  @@index([type, isActive])
+}
+
+model ProductVariant {
+  id                String   @id @default(uuid())
+  catalogItemId     String
+  providerVariantId String
+  title             String
+  size              String
+  priceCents        Int
+  metadataJson      String   @db.Text
+  isActive          Boolean  @default(true)
+  createdAt         DateTime @default(now())
+  updatedAt         DateTime @updatedAt
+
+  catalogItem ProductCatalogItem @relation(fields: [catalogItemId], references: [id], onDelete: Cascade)
+  orders      Order[]
+
+  @@unique([catalogItemId, providerVariantId])
+  @@index([catalogItemId, isActive])
+}
+
+model Order {
+  id                   String   @id @default(uuid())
+  userId               String
+  designId             String
+  productVariantId     String
+  quantity             Int
+  status               String
+  provider             String
+  providerOrderId      String?
+  trackingNumber       String?
+  trackingUrl          String?
+  shippingSnapshotJson String   @db.Text
+  subtotalCents        Int
+  shippingCents        Int
+  taxCents             Int
+  totalCents           Int
+  currency             String
+  calendarDataJson     String?  @db.Text
+  createdAt            DateTime @default(now())
+  updatedAt            DateTime @updatedAt
+
+  user           User           @relation(fields: [userId], references: [id])
+  design         Design         @relation(fields: [designId], references: [id])
+  productVariant ProductVariant @relation(fields: [productVariantId], references: [id])
+
+  events  OrderEvent[]
+  payment Payment?
+
+  @@index([userId])
+  @@index([status])
+  @@index([createdAt])
+  @@index([providerOrderId])
+}
+
+model Payment {
+  id                      String   @id @default(uuid())
+  orderId                 String   @unique
+  stripePaymentIntentId   String   @unique
+  status                  String
+  amountCents             Int
+  currency                String
+  createdAt               DateTime @default(now())
+  updatedAt               DateTime @updatedAt
+
+  order Order @relation(fields: [orderId], references: [id], onDelete: Cascade)
+
+  @@index([stripePaymentIntentId])
+}
+
+model OrderEvent {
+  id          String   @id @default(uuid())
+  orderId     String
+  type        String
+  payloadJson String   @db.Text
+  createdAt   DateTime @default(now())
+
+  order Order @relation(fields: [orderId], references: [id], onDelete: Cascade)
+
+  @@index([orderId, createdAt])
+}

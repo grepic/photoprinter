@@ -1,0 +1,39 @@
+FROM node:18-alpine AS builder
+
+WORKDIR /app
+
+# Copy package files
+COPY worker/package*.json ./
+COPY packages/shared /packages/shared
+COPY server/prisma /prisma
+
+# Install dependencies
+RUN npm ci --only=production
+
+# Build shared package
+WORKDIR /packages/shared
+RUN npm ci && npm run build
+
+# Go back and copy source
+WORKDIR /app
+COPY worker/ ./
+
+# Generate Prisma client
+RUN npx prisma generate --schema=/prisma/schema.prisma
+
+# Build application
+RUN npm run build
+
+# Production stage
+FROM node:18-alpine
+
+WORKDIR /app
+
+# Copy built files from builder
+COPY --from=builder /app/dist ./dist
+COPY --from=builder /app/node_modules ./node_modules
+COPY --from=builder /app/package*.json ./
+
+ENV NODE_ENV=production
+
+CMD ["node", "dist/index.js"]
