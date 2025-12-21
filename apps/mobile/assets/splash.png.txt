@@ -1,0 +1,2 @@
+This is a placeholder. Generate actual PNG with:
+convert apps/mobile/assets/splash.svg -resize 1284x2778 apps/mobile/assets/splash.png

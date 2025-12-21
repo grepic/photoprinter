@@ -1,0 +1,41 @@
+<svg width="1284" height="2778" viewBox="0 0 1284 2778" xmlns="http://www.w3.org/2000/svg">
+  <!-- Gradient background -->
+  <defs>
+    <linearGradient id="splashGradient" x1="0%" y1="0%" x2="100%" y2="100%">
+      <stop offset="0%" style="stop-color:#6366f1;stop-opacity:1" />
+      <stop offset="50%" style="stop-color:#8b5cf6;stop-opacity:1" />
+      <stop offset="100%" style="stop-color:#6366f1;stop-opacity:1" />
+    </linearGradient>
+  </defs>
+
+  <!-- Background -->
+  <rect width="1284" height="2778" fill="url(#splashGradient)"/>
+
+  <!-- Center content -->
+  <g transform="translate(642, 1389)">
+    <!-- Camera icon (larger) -->
+    <rect x="-200" y="-300" width="400" height="280" rx="30" fill="white" opacity="0.95"/>
+    <circle cx="0" cy="-130" r="100" fill="#6366f1" opacity="0.9"/>
+    <circle cx="0" cy="-130" r="70" fill="white" opacity="0.3"/>
+    <circle cx="0" cy="-130" r="45" fill="#6366f1"/>
+
+    <!-- App name -->
+    <text x="0" y="100" font-family="Arial, sans-serif" font-size="80" font-weight="bold" fill="white" text-anchor="middle">
+      SnapPrint
+    </text>
+    <text x="0" y="180" font-family="Arial, sans-serif" font-size="50" fill="white" text-anchor="middle" opacity="0.9">
+      Pro
+    </text>
+
+    <!-- Tagline -->
+    <text x="0" y="280" font-family="Arial, sans-serif" font-size="32" fill="white" text-anchor="middle" opacity="0.8">
+      Print Your Memories
+    </text>
+  </g>
+
+  <!-- Decorative elements -->
+  <circle cx="100" cy="400" r="20" fill="white" opacity="0.3"/>
+  <circle cx="1150" cy="600" r="25" fill="white" opacity="0.25"/>
+  <circle cx="200" cy="2200" r="18" fill="white" opacity="0.3"/>
+  <circle cx="1100" cy="2300" r="22" fill="white" opacity="0.25"/>
+</svg>

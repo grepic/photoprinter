@@ -1,6 +1,7 @@
 import { NestFactory } from '@nestjs/core';
 import { ValidationPipe } from '@nestjs/common';
 import { AppModule } from './app.module';
+import * as express from 'express';
 
 async function bootstrap() {
   const app = await NestFactory.create(AppModule, {
@@ -9,6 +10,9 @@ async function bootstrap() {
       credentials: true,
     },
   });
+
+  // Raw body for Stripe webhooks (must be before any body parser)
+  app.use('/api/webhooks/stripe', express.raw({ type: 'application/json' }));
 
   app.useGlobalPipes(
     new ValidationPipe({

@@ -1,0 +1,2 @@
+This is a placeholder. Generate actual PNG with:
+convert apps/mobile/assets/icon.svg -resize 1024x1024 apps/mobile/assets/adaptive-icon.png

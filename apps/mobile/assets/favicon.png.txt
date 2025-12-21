@@ -1,0 +1,2 @@
+This is a placeholder. Generate actual PNG with:
+convert apps/mobile/assets/icon.svg -resize 48x48 apps/mobile/assets/favicon.png

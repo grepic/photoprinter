@@ -15,11 +15,17 @@ import { WebhooksModule } from './webhooks/webhooks.module';
 import { StorageModule } from './storage/storage.module';
 import { ProvidersModule } from './providers/providers.module';
 import { QueueModule } from './queue/queue.module';
+import { HealthModule } from './health/health.module';
+import { LoggerModule } from './common/logger/logger.module';
 
 @Module({
   imports: [
     ConfigModule.forRoot({
       isGlobal: true,
+      validate: (config) => {
+        const { validateEnv } = require('./config/env.validation');
+        return validateEnv(config);
+      },
     }),
     ThrottlerModule.forRoot([
       {
@@ -28,6 +34,8 @@ import { QueueModule } from './queue/queue.module';
       },
     ]),
     PrismaModule,
+    LoggerModule,
+    HealthModule,
     AuthModule,
     UsersModule,
     AddressesModule,
