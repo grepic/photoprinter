@@ -17,6 +17,8 @@ import { ProvidersModule } from './providers/providers.module';
 import { QueueModule } from './queue/queue.module';
 import { HealthModule } from './health/health.module';
 import { LoggerModule } from './common/logger/logger.module';
+import { CacheModule } from './common/cache/cache.module';
+import { EmailModule } from './email/email.module';
 
 @Module({
   imports: [
@@ -35,6 +37,8 @@ import { LoggerModule } from './common/logger/logger.module';
     ]),
     PrismaModule,
     LoggerModule,
+    CacheModule,
+    EmailModule,
     HealthModule,
     AuthModule,
     UsersModule,
