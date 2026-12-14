@@ -126,7 +126,7 @@ export default function HomeScreen() {
           ) : (
             <FlatList
               horizontal
-              data={designs.data}
+              data={designs.data ?? []}
               keyExtractor={(item) => item.id}
               showsHorizontalScrollIndicator={false}
               contentContainerStyle={styles.designList}

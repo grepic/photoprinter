@@ -1,7 +1,7 @@
 import type { CreatePaymentIntentRequest } from '@snapprint/shared';
 import { useFocusEffect, useLocalSearchParams, useRouter } from 'expo-router';
 import { useCallback, useState } from 'react';
-import { ActivityIndicator, Alert, Image, InteractionManager, StyleSheet, View } from 'react-native';
+import { ActivityIndicator, Alert, Image, StyleSheet, View } from 'react-native';
 import { AddressLines } from '../src/components/AddressLines';
 import { AppText } from '../src/components/AppText';
 import { Button } from '../src/components/Button';
@@ -124,10 +124,10 @@ export default function CheckoutScreen() {
       if (router.canDismiss()) router.dismissAll();
       router.push(`/order/${orderId}`);
       // Clear the finished design once the screens have closed.
-      InteractionManager.runAfterInteractions(() => {
+      setTimeout(() => {
         if (isCalendar) calendar.clear();
         else clearEditor();
-      });
+      }, 500);
     } catch (error) {
       Alert.alert('Payment failed', errorMessage(error));
     }

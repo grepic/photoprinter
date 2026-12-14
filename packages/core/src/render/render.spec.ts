@@ -4,8 +4,8 @@ import { renderDesign } from './design';
 import { buildCalendarPreviewPdf, monthGrid, renderCalendarPages } from './calendar';
 import { BUILTIN_FRAMES, BUILTIN_STICKERS, rasteriseAsset } from './assets';
 
-const photo = () =>
-  sharp({ create: { width: 1200, height: 800, channels: 3, background: { r: 30, g: 120, b: 200 } } })
+const photo = (width = 1200, height = 800) =>
+  sharp({ create: { width, height, channels: 3, background: { r: 30, g: 120, b: 200 } } })
     .jpeg()
     .toBuffer();
 
@@ -26,7 +26,12 @@ describe('renderDesign', () => {
     const meta = await sharp(res.buffer).metadata();
     expect([meta.width, meta.height]).toEqual([1800, 1200]);
     expect(meta.density).toBe(300);
-    expect(res.warnings.length).toBeGreaterThan(0); // 1200 px source is upscaled -> low dpi warning
+    expect(res.warnings).toEqual([]); // 1200 px over 6 inches = 200 dpi, fine
+  });
+
+  it('warns when the photo is too small for the print', async () => {
+    const res = await renderDesign({ source: await photo(600, 400), editorState: baseState(), target: { width: 1800, height: 1200 } });
+    expect(res.warnings.join()).toMatch(/Low resolution: about 100 dpi/);
   });
 
   it('keeps a landscape photo landscape on a portrait print by rotating the file', async () => {
