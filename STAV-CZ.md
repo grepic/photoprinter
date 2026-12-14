@@ -21,11 +21,18 @@ Podrobný rozbor původního stavu je v `ROZBOR.md`. Tady je, co se změnilo.
 - **Testy:** jednotkové testy (vykreslování, Printify, úložiště, ceny, stavy, nastavení)
   a test celé objednávky od registrace po doručení.
 
+## Ověřeno (14. 12. 2026)
+- Knihovny nainstalované, všechno se zkompiluje (server, worker, admin, appka).
+- Testy: 24 + 9 jednotkových a 3 testy celé objednávky, všechny prošly.
+- Spuštěno naživo s místní databází: objednávka prošla od fotky po „doručeno“
+  přes worker a simulovanou tiskárnu. Tisková data vyšla 300 dpi.
+- Appka je převedená na Expo SDK 58 (React Native 0.88), jde sestavit pro web i Android.
+- Ukázka appky v prohlížeči bez serveru: `EXPO_PUBLIC_DEMO=1 npx expo export --platform web`
+  v `apps/mobile` (data jsou v `demo/fixtures.json`, nic se nikam neposílá).
+
 ## Ještě neověřené
-Nic z toho zatím nebylo zkompilováno ani spuštěno, protože instalace knihoven čeká
-na tvoje ano. Po instalaci: kompilace, testy, opravy chyb, náhled appky.
-Appka je napsaná pro novější Expo, takže po instalaci ji převedu na aktuální verzi Expo,
-aby šla otevřít v Expo Go.
+- Appka na skutečném telefonu v Expo Go (spustí se `npm run mobile` na tvém počítači).
+- Skutečné Stripe a Printify (chybí klíče, viz níže).
 
 ## Co potřebuje tebe (až budeš chtít jít naostro)
 - Testovací klíče Stripe, později ostré.

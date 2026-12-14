@@ -225,7 +225,7 @@ function OrderRow({ order: o, open, onToggle, onChanged }: { order: AdminOrder; 
           <div className="text-gray-500">{o.customer.email}</div>
         </td>
         <td className="p-3">
-          {o.productVariant.catalogItem.name} · {o.productVariant.name} × {o.quantity}
+          {o.productVariant.catalogItem.title} · {o.productVariant.title} × {o.quantity}
         </td>
         <td className="p-3">{money(o.totalCents, o.currency)}</td>
         <td className="p-3">

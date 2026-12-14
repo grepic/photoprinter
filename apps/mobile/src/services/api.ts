@@ -1,6 +1,7 @@
 import axios, { AxiosError, InternalAxiosRequestConfig } from 'axios';
 import type { AuthTokens } from '@snapprint/shared';
 import { API_URL } from '../config/env';
+import { demoAdapter } from 'snapprint-demo';
 import { clearTokens, getAccessToken, getRefreshToken, setTokens } from './tokens';
 
 /** Error with an HTTP status, thrown by calls that do not go through axios (uploads). */
@@ -35,6 +36,8 @@ const api = axios.create({
   baseURL: API_URL,
   timeout: 30000,
   headers: { 'Content-Type': 'application/json', Accept: 'application/json' },
+  // Offline demo build only (EXPO_PUBLIC_DEMO=1): answers come from demo/fixtures.json.
+  ...(demoAdapter ? { adapter: demoAdapter } : {}),
 });
 
 api.interceptors.request.use(async (config) => {

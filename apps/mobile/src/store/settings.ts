@@ -1,4 +1,4 @@
-import * as SecureStore from 'expo-secure-store';
+import * as SecureStore from '../services/secureStorage';
 import { create } from 'zustand';
 
 export type ThemePreference = 'system' | 'light' | 'dark';
@@ -22,7 +22,7 @@ export const useSettingsStore = create<SettingsState>()((set) => ({
 
   load: async () => {
     try {
-      const stored = await SecureStore.getItemAsync(THEME_KEY);
+      const stored = await SecureStore.getItem(THEME_KEY);
       set({ themePreference: isThemePreference(stored) ? stored : 'system', loaded: true });
     } catch {
       set({ loaded: true });
@@ -31,6 +31,6 @@ export const useSettingsStore = create<SettingsState>()((set) => ({
 
   setThemePreference: (preference) => {
     set({ themePreference: preference });
-    SecureStore.setItemAsync(THEME_KEY, preference).catch(() => undefined);
+    SecureStore.setItem(THEME_KEY, preference).catch(() => undefined);
   },
 }));

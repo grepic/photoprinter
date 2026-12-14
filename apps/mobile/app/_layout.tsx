@@ -1,4 +1,4 @@
-import { StripeProvider } from '@stripe/stripe-react-native';
+import { StripeProvider } from '../src/payments/stripe';
 import { Stack, useRootNavigationState, useRouter, useSegments } from 'expo-router';
 import { StatusBar } from 'expo-status-bar';
 import { useEffect } from 'react';

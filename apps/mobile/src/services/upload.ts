@@ -2,6 +2,7 @@ import type { UploadImageResponse } from '@snapprint/shared';
 import { API_URL } from '../config/env';
 import { ApiError, messageFromBody, refreshAccessToken } from './api';
 import { getAccessToken } from './tokens';
+import { demoAdapter, demoUpload } from 'snapprint-demo';
 
 export interface LocalImage {
   uri: string;
@@ -31,6 +32,7 @@ function send(image: LocalImage, token: string | null): Promise<Response> {
 
 /** Uploads a local photo (multipart field `file`); refreshes the session once on 401. */
 export async function uploadImage(image: LocalImage): Promise<UploadImageResponse> {
+  if (demoAdapter) return (await demoUpload(image.uri)) as UploadImageResponse;
   let response = await send(image, await getAccessToken());
   if (response.status === 401) {
     response = await send(image, await refreshAccessToken());

@@ -52,11 +52,17 @@ export function fileUrlSecret(env: Pick<StorageEnv, 'FILE_URL_SECRET' | 'JWT_ACC
   return env.FILE_URL_SECRET || env.JWT_ACCESS_SECRET || 'dev-only-file-url-secret-change-me';
 }
 
+/**
+ * Default folder for local files: `.storage` at the repository root, so the API and the
+ * worker (started from different folders) share it. This file runs from packages/core/src or dist.
+ */
+const DEFAULT_LOCAL_DIR = path.resolve(__dirname, '../../../.storage');
+
 export function createStorage(env: StorageEnv): Storage {
   const provider = (env.STORAGE_PROVIDER || 'local').toLowerCase();
   if (provider === 'local') {
     return new LocalStorage(
-      env.LOCAL_STORAGE_DIR || path.resolve(process.cwd(), '.storage'),
+      env.LOCAL_STORAGE_DIR || DEFAULT_LOCAL_DIR,
       (env.PUBLIC_API_URL || 'http://localhost:3000').replace(/\/+$/, ''),
       fileUrlSecret(env),
     );

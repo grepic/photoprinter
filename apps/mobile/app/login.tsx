@@ -18,8 +18,10 @@ interface Errors {
 export default function LoginScreen() {
   const router = useRouter();
   const login = useAuthStore((state) => state.login);
-  const [email, setEmail] = useState('');
-  const [password, setPassword] = useState('');
+  // In the offline demo build the form comes filled in, so a click gets you inside.
+  const demo = process.env.EXPO_PUBLIC_DEMO === '1';
+  const [email, setEmail] = useState(demo ? 'jana@example.com' : '');
+  const [password, setPassword] = useState(demo ? 'demo-heslo' : '');
   const [errors, setErrors] = useState<Errors>({});
   const [serverError, setServerError] = useState<string | null>(null);
   const [submitting, setSubmitting] = useState(false);

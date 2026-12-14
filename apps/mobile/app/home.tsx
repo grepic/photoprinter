@@ -12,6 +12,7 @@ import { useRemoteData } from '../src/hooks/useRemoteData';
 import api, { errorMessage } from '../src/services/api';
 import { pickFromLibrary, takePhoto } from '../src/services/media';
 import { LocalImage, uploadImage } from '../src/services/upload';
+import { demoSamplePhoto } from 'snapprint-demo';
 import { useAuthStore } from '../src/store/auth';
 import { useEditorStore } from '../src/store/editor';
 import { useTheme } from '../src/theme';
@@ -102,6 +103,14 @@ export default function HomeScreen() {
                 variant="secondary"
                 onPress={() => void startWith(fromLibrary)}
               />
+              {demoSamplePhoto && (
+                <Button
+                  title="Use a sample photo"
+                  icon="sparkles-outline"
+                  variant="secondary"
+                  onPress={() => void startWith(async () => demoSamplePhoto)}
+                />
+              )}
             </View>
           )}
         </Card>

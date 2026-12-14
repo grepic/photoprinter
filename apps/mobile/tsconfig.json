@@ -5,6 +5,9 @@
     "paths": {
       "@snapprint/shared": [
         "../../packages/shared/src/index.ts"
+      ],
+      "snapprint-demo": [
+        "./demo/index.ts"
       ]
     }
   },
@@ -13,6 +16,7 @@
     "**/*.tsx"
   ],
   "exclude": [
-    "node_modules"
+    "node_modules",
+    "scripts"
   ]
 }

@@ -1,5 +1,5 @@
 import type { CreatePaymentIntentRequest, CreatePaymentIntentResponse } from '@snapprint/shared';
-import { PaymentSheetError, useStripe } from '@stripe/stripe-react-native';
+import { PaymentSheetError, useStripe } from '../payments/stripe';
 import { useState } from 'react';
 import { APP_SCHEME } from '../config/env';
 import api from '../services/api';

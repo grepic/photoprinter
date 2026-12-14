@@ -69,3 +69,4 @@ prisma/.env
 
 # Printify products config (prices)
 server/prisma/printify-products.json
+apps/mobile/dist-demo/

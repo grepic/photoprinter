@@ -62,7 +62,7 @@ export interface AdminOrder {
   trackingUrl: string | null;
   failureReason: string | null;
   customer: { email: string; name: string };
-  productVariant: { name: string; catalogItem: { name: string } };
+  productVariant: { title: string; size: string; catalogItem: { title: string } };
   design: { previewUrl: string | null };
   shippingSnapshot: { recipientName: string; city: string; state: string; country: string } | null;
   events: Array<{ id: string; type: string; payload: Record<string, unknown>; createdAt: string }>;

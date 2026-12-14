@@ -62,6 +62,24 @@ docker compose run --rm api npm run seed
 
 Check it: `curl http://localhost:3000/api/health`.
 
+Uploaded photos and print files go to `.storage/` at the repo root (shared by the API and
+the worker) unless `LOCAL_STORAGE_DIR` or S3 is set.
+
+### Clickable demo without a server
+
+`apps/mobile` can build a browser-only demo that answers every API call from recorded
+data (`demo/fixtures.json`), so anyone can click through photo, editor, address, payment
+and tracking:
+
+```bash
+cd apps/mobile
+EXPO_PUBLIC_DEMO=1 npx expo export --platform web --output-dir dist-demo
+# to re-record the data from a running API in mock mode:
+node scripts/make-demo-fixtures.mjs
+```
+
+Normal builds do not include any of the demo code.
+
 ## Tests
 
 ```bash
