@@ -37,6 +37,8 @@ export async function pickFromLibrary(options: { limit: number }): Promise<Local
     quality: 0.9,
     allowsMultipleSelection: multiple,
     selectionLimit: multiple ? options.limit : 1,
+    // iOS: hand over JPEG instead of HEIC, which the server cannot read.
+    preferredAssetRepresentationMode: ImagePicker.UIImagePickerPreferredAssetRepresentationMode.Compatible,
   });
   if (result.canceled) {
     return [];
