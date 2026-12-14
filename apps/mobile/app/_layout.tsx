@@ -9,9 +9,10 @@ import { useConfigStore } from '../src/store/config';
 import { useSettingsStore } from '../src/store/settings';
 import { useTheme } from '../src/theme';
 
-const PUBLIC_ROUTES = new Set(['login', 'signup']);
-
-/** Sends the user to the sign-in screen when the session ends (logout or expired refresh token). */
+/**
+ * Without a session (only when even a guest session could not be started, for example the
+ * server is down) every screen is replaced by a retry; the index screen picks the start.
+ */
 function useSessionGuard(): void {
   const router = useRouter();
   const segments = useSegments();
@@ -21,12 +22,9 @@ function useSessionGuard(): void {
   const firstSegment: string | undefined = segments[0];
 
   useEffect(() => {
-    if (!navigationState?.key || isLoading || isAuthenticated) return;
-    // index redirects by itself; public screens need no session.
-    if (firstSegment === undefined || PUBLIC_ROUTES.has(firstSegment)) return;
-    // Drop the signed-in screens so "back" cannot return to them.
+    if (!navigationState?.key || isLoading || isAuthenticated || firstSegment === undefined) return;
     if (router.canDismiss()) router.dismissAll();
-    router.replace('/login');
+    router.replace('/');
   }, [navigationState?.key, isLoading, isAuthenticated, firstSegment, router]);
 }
 
@@ -45,6 +43,8 @@ function AppStack() {
         }}
       >
         <Stack.Screen name="index" options={{ headerShown: false }} />
+        <Stack.Screen name="welcome" options={{ headerShown: false }} />
+        <Stack.Screen name="camera" options={{ headerShown: false, animation: 'fade' }} />
         <Stack.Screen name="login" options={{ title: 'Sign in' }} />
         <Stack.Screen name="signup" options={{ title: 'Create account' }} />
         <Stack.Screen name="home" options={{ title: 'SnapPrint Pro' }} />
@@ -54,6 +54,7 @@ function AppStack() {
         <Stack.Screen name="checkout" options={{ title: 'Checkout' }} />
         <Stack.Screen name="addresses" options={{ title: 'Addresses' }} />
         <Stack.Screen name="orders" options={{ title: 'My orders' }} />
+        <Stack.Screen name="account" options={{ title: 'Your account' }} />
         <Stack.Screen name="order/[id]" options={{ title: 'Order details' }} />
         <Stack.Screen name="settings" options={{ title: 'Settings' }} />
       </Stack>

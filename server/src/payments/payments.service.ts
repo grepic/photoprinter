@@ -169,8 +169,10 @@ export class PaymentsService {
   }
 
   private async checkCalendarPhotos(userId: string, data: CalendarData) {
+    const owner = await this.prisma.user.findUnique({ where: { id: userId }, select: { formerGuestIds: true } });
+    const ownerIds = [userId, ...(owner?.formerGuestIds ?? [])];
     for (const key of data.photos) {
-      if (!isOwnImageKey(userId, key) || !(await this.storage.exists(key))) {
+      if (!isOwnImageKey(ownerIds, key) || !(await this.storage.exists(key))) {
         throw new BadRequestException('A calendar photo was not found: upload it again');
       }
     }

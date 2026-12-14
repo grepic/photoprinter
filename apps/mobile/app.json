@@ -36,6 +36,13 @@
           "photosPermission": "Allow SnapPrint to access your photos so you can print them.",
           "cameraPermission": "Allow SnapPrint to use your camera to take photos for printing."
         }
+      ],
+      [
+        "expo-camera",
+        {
+          "cameraPermission": "Allow SnapPrint to use your camera to take photos for printing.",
+          "recordAudioAndroid": false
+        }
       ]
     ],
     "scheme": "snapprint"

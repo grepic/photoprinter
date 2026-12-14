@@ -15,6 +15,13 @@ import type { RefreshUser } from './strategies/jwt-refresh.strategy';
 export class AuthController {
   constructor(private authService: AuthService) {}
 
+  /** Called by the app on first start, so photos can be taken and edited without an account. */
+  @Throttle({ default: { limit: 5, ttl: 60_000 } })
+  @Post('guest')
+  guest() {
+    return this.authService.guest();
+  }
+
   @Throttle({ default: { limit: 10, ttl: 60_000 } })
   @Post('signup')
   signup(@Body(new ZodPipe(signupSchema)) dto: z.infer<typeof signupSchema>) {

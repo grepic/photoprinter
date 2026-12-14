@@ -1,7 +1,6 @@
 import { Ionicons } from '@expo/vector-icons';
 import { Stack, useRouter } from 'expo-router';
-import { useState } from 'react';
-import { ActivityIndicator, Alert, FlatList, Image, Pressable, StyleSheet, View } from 'react-native';
+import { ActivityIndicator, FlatList, Image, Pressable, StyleSheet, View } from 'react-native';
 import { AppText } from '../src/components/AppText';
 import { Button } from '../src/components/Button';
 import { Card } from '../src/components/Card';
@@ -9,9 +8,9 @@ import { OrderRow } from '../src/components/OrderRow';
 import { Screen } from '../src/components/Screen';
 import { EmptyView, ErrorView } from '../src/components/StateViews';
 import { useRemoteData } from '../src/hooks/useRemoteData';
-import api, { errorMessage } from '../src/services/api';
-import { pickFromLibrary, takePhoto } from '../src/services/media';
-import { LocalImage, uploadImage } from '../src/services/upload';
+import { useStartWithPhoto } from '../src/hooks/useStartWithPhoto';
+import api from '../src/services/api';
+import { pickFromLibrary } from '../src/services/media';
 import { demoSamplePhoto } from 'snapprint-demo';
 import { useAuthStore } from '../src/store/auth';
 import { useEditorStore } from '../src/store/editor';
@@ -23,35 +22,21 @@ export default function HomeScreen() {
   const router = useRouter();
   const { colors } = useTheme();
   const user = useAuthStore((state) => state.user);
-  const startNew = useEditorStore((state) => state.startNew);
+  const isGuest = useAuthStore((state) => state.isGuest);
   const openDesign = useEditorStore((state) => state.openDesign);
-  const [uploading, setUploading] = useState(false);
+  const { startWith, uploading } = useStartWithPhoto();
 
   const designs = useRemoteData(
     async () => (await api.get<DesignSummary[]>('/designs')).data,
     [],
     { refetchOnFocus: true }
   );
+  // Guests have no orders yet: an account is created at checkout.
   const orders = useRemoteData(
-    async () => (await api.get<OrderSummary[]>('/orders')).data,
-    [],
+    async () => (isGuest ? [] : (await api.get<OrderSummary[]>('/orders')).data),
+    [isGuest],
     { refetchOnFocus: true }
   );
-
-  const startWith = async (getImage: () => Promise<LocalImage | null>) => {
-    try {
-      const image = await getImage();
-      if (!image) return;
-      setUploading(true);
-      const uploaded = await uploadImage(image);
-      startNew(uploaded.originalKey, image.uri);
-      router.push('/editor');
-    } catch (error) {
-      Alert.alert('Could not use this photo', errorMessage(error));
-    } finally {
-      setUploading(false);
-    }
-  };
 
   const fromLibrary = async () => (await pickFromLibrary({ limit: 1 }))[0] ?? null;
 
@@ -74,11 +59,11 @@ export default function HomeScreen() {
           headerRight: () => (
             <Pressable
               accessibilityRole="button"
-              accessibilityLabel="Settings"
+              accessibilityLabel="Your account"
               hitSlop={12}
-              onPress={() => router.push('/settings')}
+              onPress={() => router.push('/account')}
             >
-              <Ionicons name="settings-outline" size={24} color={colors.primary} />
+              <Ionicons name="person-circle-outline" size={28} color={colors.primary} />
             </Pressable>
           ),
         }}
@@ -96,7 +81,7 @@ export default function HomeScreen() {
             </View>
           ) : (
             <View style={styles.actions}>
-              <Button title="Take photo" icon="camera-outline" onPress={() => void startWith(takePhoto)} />
+              <Button title="Take photo" icon="camera-outline" onPress={() => router.push('/camera')} />
               <Button
                 title="Choose from library"
                 icon="images-outline"
@@ -167,7 +152,15 @@ export default function HomeScreen() {
               <Button title="All orders" variant="ghost" small onPress={() => router.push('/orders')} />
             ) : null}
           </View>
-          {orders.loading ? (
+          {isGuest ? (
+            <Card style={styles.section}>
+              <AppText variant="muted">
+                You can take and edit photos without an account. When you order, you create one, and your orders and
+                their delivery status show up here.
+              </AppText>
+              <Button title="Sign in" variant="secondary" small onPress={() => router.push('/login')} />
+            </Card>
+          ) : orders.loading ? (
             <ActivityIndicator color={colors.primary} />
           ) : orders.error ? (
             <ErrorView inline message={orders.error} onRetry={() => void orders.reload()} />
@@ -179,6 +172,7 @@ export default function HomeScreen() {
             ))
           )}
         </View>
+        <Button title="How SnapPrint works" icon="help-circle-outline" variant="ghost" onPress={() => router.push('/welcome')} />
       </Screen>
     </>
   );

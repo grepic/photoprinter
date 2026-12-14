@@ -14,6 +14,24 @@ shipping. The customer follows the order until it arrives.
 | `packages/core` | Server-only code shared by API and worker: rendering, storage, Printify |
 | `packages/shared` | Types and validation shared with the app |
 
+## How the app starts
+
+- The app opens straight into the camera (`app/camera.tsx`). The first launch shows a
+  four-step tour (`app/welcome.tsx`); Settings can switch the start to the home screen.
+- No account is needed to take, pick or edit a photo. The app starts a **guest session**
+  (`POST /api/auth/guest`): a user with `role: "guest"` and no email or password.
+- An account is asked for only when the customer orders, because payment and the
+  delivery address need one. `AccountGuard` answers `403 ACCOUNT_REQUIRED` to guests on
+  orders, payments and addresses, and the app shows a "create an account" card there.
+- `signup` and `login` take `guestRefreshToken`. Signing up turns the guest into the new
+  account in place; signing in moves the guest's designs to the existing account and
+  deletes the guest. Photos uploaded as a guest keep working (`formerGuestIds`).
+- The account screen (`app/account.tsx`) lists orders on the way with their status,
+  orders already sent, and saved designs.
+- The worker's sync job deletes guests untouched for 45 days.
+- The camera uses `expo-camera`; where there is none (a desktop browser), the screen
+  offers the photo library instead.
+
 ## How an order flows
 
 1. The app uploads the photo (`POST /api/images/upload`); the API stores the original and a preview.
@@ -68,8 +86,8 @@ the worker) unless `LOCAL_STORAGE_DIR` or S3 is set.
 ### Clickable demo without a server
 
 `apps/mobile` can build a browser-only demo that answers every API call from recorded
-data (`demo/fixtures.json`), so anyone can click through photo, editor, address, payment
-and tracking:
+data (`demo/fixtures.json`), so anyone can click through the tour, camera, editor,
+creating an account at checkout, address, payment and tracking:
 
 ```bash
 cd apps/mobile
@@ -84,7 +102,7 @@ Normal builds do not include any of the demo code.
 
 ```bash
 npm test          # unit tests: rendering, Printify client, storage, pricing, statuses, config
-npm run test:e2e  # whole order on the local database: sign up, upload, design, pay, print files, shipped
+npm run test:e2e  # on the local database: guest to account (both ways), and a whole order up to shipped
 ```
 
 ## Going live

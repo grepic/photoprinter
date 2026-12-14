@@ -26,7 +26,7 @@ export class AdminService {
     const [byStatus, revenue, customers] = await Promise.all([
       this.prisma.order.groupBy({ by: ['status'], _count: { _all: true } }),
       this.prisma.order.aggregate({ where: { status: { in: PAID_STATUSES } }, _sum: { totalCents: true } }),
-      this.prisma.user.count(),
+      this.prisma.user.count({ where: { role: { not: 'guest' } } }),
     ]);
     return {
       ordersByStatus: Object.fromEntries(byStatus.map((s) => [s.status, s._count._all])),

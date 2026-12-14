@@ -13,9 +13,29 @@ const now = () => new Date().toISOString();
 const uid = () => Math.random().toString(36).slice(2, 10) + Date.now().toString(36);
 
 const sources = new Map<string, string>([[fx.sample.originalKey, fx.sample.previewUrl]]);
-const addresses: Json[] = [fx.address];
-const designs: Json[] = [fx.design];
-const orders: Json[] = [fx.order];
+// The demo starts as a guest with nothing saved. Signing in "finds" an existing account with
+// an earlier design, an address and an order; creating an account starts empty.
+const addresses: Json[] = [];
+const designs: Json[] = [];
+const orders: Json[] = [];
+let user: Json = guestUser();
+
+function guestUser(): Json {
+  return { id: 'demo-guest', email: null, isGuest: true, name: '', role: 'guest', createdAt: now(), updatedAt: now() };
+}
+
+function needAccount() {
+  if (user.isGuest) {
+    const error: any = new Error('Sign in or create an account to continue');
+    error.isAxiosError = true;
+    error.response = { status: 403, data: { statusCode: 403, code: 'ACCOUNT_REQUIRED', message: error.message } };
+    throw error;
+  }
+}
+
+function session() {
+  return { user, tokens: { accessToken: 'demo', refreshToken: 'demo' } };
+}
 const templates: Json[] = fx.templates;
 const variants = new Map<string, { variant: Json; product: Json }>();
 for (const p of fx.products) for (const v of p.variants) variants.set(v.id, { variant: v, product: p });
@@ -68,11 +88,30 @@ async function route(method: string, url: string, body: Json): Promise<unknown> 
     case 'get /config':
       return fx.config;
     case 'post /auth':
-      if (seg[1] === 'logout') return {};
-      return { user: { ...fx.user, name: body.name ?? fx.user.name, email: body.email ?? fx.user.email }, tokens: { accessToken: 'demo', refreshToken: 'demo' } };
+      if (seg[1] === 'logout') {
+        addresses.length = designs.length = orders.length = 0;
+        user = guestUser();
+        return {};
+      }
+      if (seg[1] === 'guest') {
+        user = guestUser();
+        return session();
+      }
+      if (seg[1] === 'login') {
+        // An existing account: it already has an earlier design, an address and an order.
+        if (!designs.includes(fx.design)) designs.push(fx.design);
+        if (!addresses.length) addresses.push(fx.address);
+        if (!orders.includes(fx.order)) orders.push(fx.order);
+        user = { ...fx.user, email: body.email ?? fx.user.email, isGuest: false };
+        return session();
+      }
+      // Sign-up: a new, empty account that keeps what the guest made.
+      user = { ...fx.user, id: uid(), name: body.name ?? fx.user.name, email: body.email ?? fx.user.email, isGuest: false };
+      return session();
     case 'get /users':
+      return user;
     case 'patch /users':
-      return { ...fx.user, ...(method === 'patch' ? body : {}) };
+      return Object.assign(user, body);
     case 'get /templates': {
       const category = params.get('category');
       return templates.filter((t) => (category ? t.category === category : t.category !== 'sticker'));
@@ -80,19 +119,23 @@ async function route(method: string, url: string, body: Json): Promise<unknown> 
     case 'get /products':
       return seg[1] ? fx.products.find((p: Json) => p.id === seg[1]) : fx.products;
     case 'get /addresses':
+      needAccount();
       return seg[1] ? addresses.find((a) => a.id === seg[1]) : addresses;
     case 'post /addresses': {
+      needAccount();
       const address = { ...body, id: uid(), isDefault: addresses.length === 0 || !!body.isDefault, createdAt: now() };
       if (address.isDefault) addresses.forEach((a) => (a.isDefault = false));
       addresses.push(address);
       return address;
     }
     case 'patch /addresses': {
+      needAccount();
       const a = addresses.find((x) => x.id === seg[1]) ?? fail(404, 'Not found');
       if (body.isDefault) addresses.forEach((x) => (x.isDefault = false));
       return Object.assign(a, body);
     }
     case 'delete /addresses':
+      needAccount();
       addresses.splice(addresses.findIndex((a) => a.id === seg[1]), 1);
       return {};
     case 'post /designs': {
@@ -117,6 +160,7 @@ async function route(method: string, url: string, body: Json): Promise<unknown> 
       designs.splice(designs.findIndex((d) => d.id === seg[1]), 1);
       return {};
     case 'post /orders':
+      needAccount();
       if (seg[1] === 'quote') return quote(body);
       if (seg[2] === 'cancel') {
         const o = orders.find((x) => x.id === seg[1]) ?? fail(404, 'Not found');
@@ -125,9 +169,11 @@ async function route(method: string, url: string, body: Json): Promise<unknown> 
       }
       break;
     case 'get /orders':
+      needAccount();
       orders.forEach(advance);
       return seg[1] ? orders.find((o) => o.id === seg[1]) ?? fail(404, 'Order not found') : orders;
     case 'post /payments': {
+      needAccount();
       if (seg[1] === 'create-intent') {
         const q = quote(body);
         const item = variants.get(body.productVariantId)!;
@@ -173,6 +219,7 @@ export async function demoUpload(uri: string): Promise<Json> {
     const img = new window.Image();
     img.onload = () => resolve({ width: img.naturalWidth, height: img.naturalHeight });
     img.onerror = () => resolve({ width: 0, height: 0 });
+    setTimeout(() => resolve({ width: 0, height: 0 }), 3000);
     img.src = uri;
   });
   return { originalKey: key, previewKey: key, previewUrl: uri, ...size };

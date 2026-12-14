@@ -9,11 +9,14 @@ datasource db {
 
 model User {
   id               String   @id @default(uuid())
-  email            String   @unique
-  passwordHash     String
+  /// Null for a guest: someone who takes and edits photos before making an account.
+  email            String?  @unique
+  passwordHash     String?
   name             String
   avatarUrl        String?
-  role             String   @default("user") // "user" | "admin"
+  role             String   @default("user") // "guest" | "user" | "admin"
+  /// Guest sessions merged into this account at sign-in; their photos stay usable.
+  formerGuestIds   String[] @default([])
   /// SHA-256 of the current refresh token (rotated on every refresh).
   refreshTokenHash String?
   createdAt        DateTime @default(now())

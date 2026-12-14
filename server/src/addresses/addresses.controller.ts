@@ -2,13 +2,14 @@ import { Body, Controller, Delete, Get, Param, Patch, Post, UseGuards } from '@n
 import { addressSchema, updateAddressSchema } from '@snapprint/shared';
 import { z } from 'zod';
 import { ZodPipe } from '../common/zod-validation.pipe';
+import { AccountGuard } from '../auth/guards/account.guard';
 import { JwtAuthGuard } from '../auth/guards/jwt-auth.guard';
 import { CurrentUser } from '../auth/decorators/current-user.decorator';
 import type { AuthUser } from '../auth/auth-user';
 import { AddressesService } from './addresses.service';
 
 @Controller('addresses')
-@UseGuards(JwtAuthGuard)
+@UseGuards(JwtAuthGuard, AccountGuard)
 export class AddressesController {
   constructor(private addressesService: AddressesService) {}
 

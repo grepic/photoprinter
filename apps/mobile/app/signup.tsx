@@ -20,10 +20,12 @@ interface Errors {
 export default function SignupScreen() {
   const router = useRouter();
   const signup = useAuthStore((state) => state.signup);
-  const [name, setName] = useState('');
-  const [email, setEmail] = useState('');
-  const [password, setPassword] = useState('');
-  const [confirm, setConfirm] = useState('');
+  // In the offline demo build the form comes filled in, so a click gets you through.
+  const demo = process.env.EXPO_PUBLIC_DEMO === '1';
+  const [name, setName] = useState(demo ? 'Jana Nováková' : '');
+  const [email, setEmail] = useState(demo ? 'jana@example.com' : '');
+  const [password, setPassword] = useState(demo ? 'demo-heslo-123' : '');
+  const [confirm, setConfirm] = useState(demo ? 'demo-heslo-123' : '');
   const [errors, setErrors] = useState<Errors>({});
   const [serverError, setServerError] = useState<string | null>(null);
   const [submitting, setSubmitting] = useState(false);
@@ -44,9 +46,9 @@ export default function SignupScreen() {
     setSubmitting(true);
     try {
       await signup({ name: name.trim(), email: email.trim(), password });
-      // Start a fresh history so "back" cannot return to the sign-in screens.
-      if (router.canDismiss()) router.dismissAll();
-      router.replace('/home');
+      // Back to where the account was asked for (usually checkout); the photos made so far are kept.
+      if (router.canGoBack()) router.back();
+      else router.replace('/home');
     } catch (error) {
       setServerError(errorMessage(error));
     } finally {
@@ -55,15 +57,14 @@ export default function SignupScreen() {
   };
 
   const goToLogin = () => {
-    if (router.canGoBack()) router.back();
-    else router.replace('/login');
+    router.replace('/login');
   };
 
   return (
     <Screen contentStyle={styles.content}>
       <View style={styles.header}>
         <AppText variant="title">Create your account</AppText>
-        <AppText variant="muted">Turn your photos into prints, posters, canvases and calendars.</AppText>
+        <AppText variant="muted">For payment and delivery. Your photos and designs come with you.</AppText>
       </View>
       {serverError ? (
         <Card>

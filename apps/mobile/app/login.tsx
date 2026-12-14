@@ -38,9 +38,9 @@ export default function LoginScreen() {
     setSubmitting(true);
     try {
       await login({ email: email.trim(), password });
-      // Start a fresh history so "back" cannot return to the sign-in screens.
-      if (router.canDismiss()) router.dismissAll();
-      router.replace('/home');
+      // Back to where the account was asked for (checkout, account); the photos made so far are kept.
+      if (router.canGoBack()) router.back();
+      else router.replace('/home');
     } catch (error) {
       setServerError(errorMessage(error));
     } finally {
@@ -52,7 +52,7 @@ export default function LoginScreen() {
     <Screen contentStyle={styles.content}>
       <View style={styles.header}>
         <AppText variant="title">Welcome back</AppText>
-        <AppText variant="muted">Sign in to print your photos.</AppText>
+        <AppText variant="muted">Sign in to order. The photos you edited stay with you.</AppText>
       </View>
       {serverError ? (
         <Card>
@@ -82,7 +82,7 @@ export default function LoginScreen() {
         onSubmitEditing={() => void submit()}
       />
       <Button title="Sign in" onPress={() => void submit()} loading={submitting} />
-      <Button title="New here? Create an account" variant="ghost" onPress={() => router.push('/signup')} />
+      <Button title="New here? Create an account" variant="ghost" onPress={() => router.replace('/signup')} />
     </Screen>
   );
 }

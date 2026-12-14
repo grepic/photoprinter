@@ -8,6 +8,7 @@ export function publicUser(u: DbUser): User & { role: string } {
   return {
     id: u.id,
     email: u.email,
+    isGuest: u.role === 'guest',
     name: u.name,
     avatarUrl: u.avatarUrl ?? undefined,
     role: u.role,
@@ -22,6 +23,10 @@ export class UsersService {
 
   create(data: { email: string; passwordHash: string; name: string }) {
     return this.prisma.user.create({ data });
+  }
+
+  createGuest() {
+    return this.prisma.user.create({ data: { role: 'guest', name: '' } });
   }
 
   findById(id: string) {

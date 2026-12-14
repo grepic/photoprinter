@@ -1,7 +1,10 @@
 // User types
 export interface User {
   id: string;
-  email: string;
+  /** Null while the person is a guest (no account yet). */
+  email: string | null;
+  /** True until the person signs up or signs in; guests can edit but not order. */
+  isGuest?: boolean;
   name: string;
   avatarUrl?: string;
   createdAt: Date;
@@ -306,11 +309,14 @@ export interface SignupRequest {
   email: string;
   password: string;
   name: string;
+  /** Refresh token of the guest session on this device; its designs carry over. */
+  guestRefreshToken?: string;
 }
 
 export interface LoginRequest {
   email: string;
   password: string;
+  guestRefreshToken?: string;
 }
 
 export interface AuthResponse {

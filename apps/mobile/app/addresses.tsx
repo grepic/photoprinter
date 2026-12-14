@@ -14,10 +14,11 @@ import { useAddressesStore } from '../src/store/addresses';
 import { confirmAsync } from '../src/utils/dialogs';
 import { firstParam } from '../src/utils/format';
 import type { AddressFormValues } from '../src/utils/validation';
+import { requireAccount } from '../src/components/AccountGate';
 
 type Mode = { kind: 'list' } | { kind: 'new' } | { kind: 'edit'; address: Address };
 
-export default function AddressesScreen() {
+function AddressesScreen() {
   const router = useRouter();
   const params = useLocalSearchParams();
   const selectMode = firstParam(params.select) === '1';
@@ -181,3 +182,5 @@ const styles = StyleSheet.create({
   header: { flexDirection: 'row', gap: 8 },
   actions: { flexDirection: 'row', flexWrap: 'wrap', gap: 8 },
 });
+
+export default requireAccount(AddressesScreen, { icon: 'location-outline', title: 'Addresses need an account', message: 'Create an account (or sign in) to save delivery addresses.' });

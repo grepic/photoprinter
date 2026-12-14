@@ -22,6 +22,7 @@ import { useEditorStore } from '../src/store/editor';
 import { useTheme } from '../src/theme';
 import type { ProductItem } from '../src/types';
 import { firstParam, formatMoney, MONTH_NAMES } from '../src/utils/format';
+import { requireAccount } from '../src/components/AccountGate';
 
 function parseQuantity(value: string | undefined): number {
   const parsed = Number.parseInt(value ?? '', 10);
@@ -29,7 +30,7 @@ function parseQuantity(value: string | undefined): number {
   return Math.min(MAX_QUANTITY, Math.max(MIN_QUANTITY, parsed));
 }
 
-export default function CheckoutScreen() {
+function CheckoutScreen() {
   const router = useRouter();
   const { colors } = useTheme();
   const params = useLocalSearchParams();
@@ -245,3 +246,5 @@ const styles = StyleSheet.create({
   summary: { gap: 8 },
   dimmed: { opacity: 0.5 },
 });
+
+export default requireAccount(CheckoutScreen, { icon: 'cart-outline', title: 'Almost there', message: 'Create an account (or sign in) to pay and tell us where to send your print.' });

@@ -6,8 +6,9 @@ import { useRemoteData } from '../src/hooks/useRemoteData';
 import api from '../src/services/api';
 import { useTheme } from '../src/theme';
 import type { OrderSummary } from '../src/types';
+import { requireAccount } from '../src/components/AccountGate';
 
-export default function OrdersScreen() {
+function OrdersScreen() {
   const router = useRouter();
   const { colors } = useTheme();
   const orders = useRemoteData(async () => (await api.get<OrderSummary[]>('/orders')).data, [], {
@@ -52,3 +53,5 @@ export default function OrdersScreen() {
 const styles = StyleSheet.create({
   list: { padding: 16, gap: 12 },
 });
+
+export default requireAccount(OrdersScreen, { icon: 'cube-outline', title: 'No orders yet', message: 'Your orders appear here after you create an account at checkout.' });

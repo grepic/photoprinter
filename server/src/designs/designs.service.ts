@@ -28,7 +28,9 @@ export class DesignsService {
 
   /** Checks that the photo belongs to the user and that every frame/sticker exists. */
   private async checkState(userId: string, state: EditorState) {
-    if (!isOwnImageKey(userId, state.sourceImageKey) || !(await this.storage.exists(state.sourceImageKey))) {
+    const owner = await this.prisma.user.findUnique({ where: { id: userId }, select: { formerGuestIds: true } });
+    const ownerIds = [userId, ...(owner?.formerGuestIds ?? [])];
+    if (!isOwnImageKey(ownerIds, state.sourceImageKey) || !(await this.storage.exists(state.sourceImageKey))) {
       throw new BadRequestException('Unknown photo: upload it first');
     }
     try {

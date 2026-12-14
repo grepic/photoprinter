@@ -3,6 +3,12 @@
 Podrobný rozbor původního stavu je v `ROZBOR.md`. Tady je, co se změnilo.
 
 ## Hotové v kódu
+- **Start a účet (podle tvého zadání):** appka se otevře rovnou do fotoaparátu, při
+  prvním spuštění ukáže krátkého průvodce (4 kroky, jde znovu otevřít). Fotit, vybrat
+  fotku a upravovat jde bez účtu. Registrace nebo přihlášení přijde až u objednávky
+  (kvůli platbě a adrese), rozpracované fotky a návrhy se přenesou do účtu. V účtu je
+  „Na cestě“ se stavem objednávek, „Už odeslané“ a uložené návrhy. Hosté, kteří 45 dní
+  nic neudělali, se sami smažou.
 - **Celý tok objednávky:** fotka se opravdu nahraje na server, editor (filtry, rámečky,
   nálepky, text, ořez, otočení) se uloží a server ho vykreslí stejně v jakékoli velikosti
   tisku (300 dpi). Před platbou je náhled přímo ze serveru.
@@ -23,7 +29,9 @@ Podrobný rozbor původního stavu je v `ROZBOR.md`. Tady je, co se změnilo.
 
 ## Ověřeno (14. 12. 2026)
 - Knihovny nainstalované, všechno se zkompiluje (server, worker, admin, appka).
-- Testy: 24 + 9 jednotkových a 3 testy celé objednávky, všechny prošly.
+- Testy: 24 + 9 jednotkových a 6 testů na databázi (celá objednávka a host → účet), všechny prošly.
+- Průchod ukázkou: průvodce, fotoaparát (v prohlížeči bez kamery nabídne knihovnu),
+  úprava bez účtu, výběr produktu, výzva k účtu u pokladny, registrace, zpět v pokladně.
 - Spuštěno naživo s místní databází: objednávka prošla od fotky po „doručeno“
   přes worker a simulovanou tiskárnu. Tisková data vyšla 300 dpi.
 - Appka je převedená na Expo SDK 58 (React Native 0.88), jde sestavit pro web i Android.

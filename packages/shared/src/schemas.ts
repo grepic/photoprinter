@@ -5,11 +5,14 @@ export const signupSchema = z.object({
   email: z.string().email(),
   password: z.string().min(8).max(100),
   name: z.string().min(1).max(100),
+  /** Refresh token of the guest session on this device; its photos and designs move to the account. */
+  guestRefreshToken: z.string().max(2000).optional(),
 });
 
 export const loginSchema = z.object({
   email: z.string().email(),
   password: z.string().min(1),
+  guestRefreshToken: z.string().max(2000).optional(),
 });
 
 // Address schemas

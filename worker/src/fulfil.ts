@@ -108,7 +108,7 @@ export async function fulfilOrder(deps: Deps, orderId: string): Promise<string> 
       const created = await provider.createOrder({
         externalId: orderId,
         label: `SnapPrint ${orderId.slice(0, 8)}`,
-        email: order.user.email,
+        email: order.user.email ?? '', // orders need an account, so this is always set
         shipping: parseJson<ShippingSnapshot>(order.shippingSnapshotJson, {} as ShippingSnapshot),
         items: [
           {

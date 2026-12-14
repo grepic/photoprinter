@@ -22,14 +22,22 @@ const THEME_OPTIONS: readonly ChipOption<ThemePreference>[] = [
   { value: 'dark', label: 'Dark' },
 ];
 
+const START_OPTIONS: readonly ChipOption<'camera' | 'home'>[] = [
+  { value: 'camera', label: 'Camera' },
+  { value: 'home', label: 'Home screen' },
+];
+
 export default function SettingsScreen() {
   const router = useRouter();
   const { colors } = useTheme();
   const user = useAuthStore((state) => state.user);
   const updateName = useAuthStore((state) => state.updateName);
   const logout = useAuthStore((state) => state.logout);
+  const isGuest = useAuthStore((state) => state.isGuest);
   const themePreference = useSettingsStore((state) => state.themePreference);
   const setThemePreference = useSettingsStore((state) => state.setThemePreference);
+  const openCameraOnStart = useSettingsStore((state) => state.openCameraOnStart);
+  const setOpenCameraOnStart = useSettingsStore((state) => state.setOpenCameraOnStart);
   const [name, setName] = useState(user?.name ?? '');
   const [nameError, setNameError] = useState<string | null>(null);
   const [saving, setSaving] = useState(false);
@@ -55,14 +63,17 @@ export default function SettingsScreen() {
   const confirmLogout = async () => {
     const confirmed = await confirmAsync({
       title: 'Sign out?',
-      message: 'You will need to sign in again to see your designs and orders.',
+      message: 'You can keep taking photos; sign in again to see your designs and orders.',
       confirmText: 'Sign out',
       destructive: true,
     });
     if (!confirmed) return;
     setLoggingOut(true);
-    // The session guard in the root layout returns to the sign-in screen.
+    // A fresh guest session starts, so the camera keeps working.
     await logout();
+    setLoggingOut(false);
+    if (router.canDismiss()) router.dismissAll();
+    router.replace('/home');
   };
 
   return (
@@ -72,6 +83,19 @@ export default function SettingsScreen() {
         <ChipGroup options={THEME_OPTIONS} value={themePreference} onChange={setThemePreference} />
       </Card>
 
+      <Card style={styles.section}>
+        <AppText variant="heading">When the app opens</AppText>
+        <ChipGroup options={START_OPTIONS} value={openCameraOnStart ? 'camera' : 'home'} onChange={(v) => setOpenCameraOnStart(v === 'camera')} />
+      </Card>
+
+      {isGuest ? (
+        <Card style={styles.section}>
+          <AppText variant="heading">Account</AppText>
+          <AppText variant="muted">You are using SnapPrint without an account. You create one when you order.</AppText>
+          <Button title="Create an account" small onPress={() => router.push('/signup')} />
+          <Button title="Sign in" variant="ghost" small onPress={() => router.push('/login')} />
+        </Card>
+      ) : (
       <Card style={styles.section}>
         <AppText variant="heading">Profile</AppText>
         {user?.email ? <AppText variant="muted">{user.email}</AppText> : null}
@@ -85,6 +109,7 @@ export default function SettingsScreen() {
         />
         <Button title="Save name" small onPress={() => void saveName()} loading={saving} disabled={!nameChanged} />
       </Card>
+      )}
 
       <Card onPress={() => router.push('/addresses')} style={styles.linkRow}>
         <Ionicons name="location-outline" size={22} color={colors.primary} />
@@ -102,7 +127,17 @@ export default function SettingsScreen() {
         <Ionicons name="chevron-forward" size={20} color={colors.mutedText} />
       </Card>
 
-      <Button title="Sign out" variant="danger" icon="log-out-outline" onPress={() => void confirmLogout()} loading={loggingOut} />
+      <Card onPress={() => router.push('/welcome')} style={styles.linkRow}>
+        <Ionicons name="help-circle-outline" size={22} color={colors.primary} />
+        <AppText variant="label" style={styles.flex}>
+          How SnapPrint works
+        </AppText>
+        <Ionicons name="chevron-forward" size={20} color={colors.mutedText} />
+      </Card>
+
+      {!isGuest ? (
+        <Button title="Sign out" variant="danger" icon="log-out-outline" onPress={() => void confirmLogout()} loading={loggingOut} />
+      ) : null}
       <AppText variant="small" style={styles.version}>
         SnapPrint Pro {APP_VERSION}
       </AppText>

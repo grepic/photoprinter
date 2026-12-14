@@ -3,13 +3,14 @@ import { Throttle } from '@nestjs/throttler';
 import { createPaymentIntentSchema, mockConfirmSchema } from '@snapprint/shared';
 import { z } from 'zod';
 import { ZodPipe } from '../common/zod-validation.pipe';
+import { AccountGuard } from '../auth/guards/account.guard';
 import { JwtAuthGuard } from '../auth/guards/jwt-auth.guard';
 import { CurrentUser } from '../auth/decorators/current-user.decorator';
 import type { AuthUser } from '../auth/auth-user';
 import { PaymentsService } from './payments.service';
 
 @Controller('payments')
-@UseGuards(JwtAuthGuard)
+@UseGuards(JwtAuthGuard, AccountGuard)
 @Throttle({ default: { limit: 20, ttl: 60_000 } })
 export class PaymentsController {
   constructor(private paymentsService: PaymentsService) {}

@@ -74,5 +74,10 @@ export async function syncAll(deps: Deps): Promise<string> {
     // Same job id as the API uses, so an order that is already queued is not queued twice.
     await deps.queue.add(JOBS.fulfil, { orderId: id }, { jobId: fulfilJobId(id), attempts: 6, backoff: { type: 'exponential', delay: 30_000 } });
   }
-  return `synced ${active.length - failed}/${active.length}, re-queued ${stuck.length}`;
+  // Guest sessions (photos edited without an account) that nobody has used for 45 days.
+  // Their refresh token lasts 30 days, so nobody can come back to them.
+  const { count: guests } = await deps.prisma.user.deleteMany({
+    where: { role: 'guest', updatedAt: { lt: new Date(Date.now() - 45 * 24 * 3600_000) } },
+  });
+  return `synced ${active.length - failed}/${active.length}, re-queued ${stuck.length}, removed ${guests} old guests`;
 }
