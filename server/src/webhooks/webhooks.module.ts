@@ -1,11 +1,11 @@
 import { Module } from '@nestjs/common';
+import { OrdersModule } from '../orders/orders.module';
+import { PaymentsModule } from '../payments/payments.module';
 import { WebhooksController } from './webhooks.controller';
 import { WebhooksService } from './webhooks.service';
-import { PaymentsModule } from '../payments/payments.module';
-import { QueueModule } from '../queue/queue.module';
 
 @Module({
-  imports: [PaymentsModule, QueueModule],
+  imports: [PaymentsModule, OrdersModule],
   controllers: [WebhooksController],
   providers: [WebhooksService],
 })

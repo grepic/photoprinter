@@ -1,22 +1,22 @@
-import { Controller, Get } from '@nestjs/common';
+import { Controller, Get, ServiceUnavailableException } from '@nestjs/common';
+import { SkipThrottle } from '@nestjs/throttler';
 import { HealthService } from './health.service';
 
+@SkipThrottle()
 @Controller('health')
 export class HealthController {
   constructor(private healthService: HealthService) {}
 
+  /** 200 when the database and Redis answer, 503 otherwise (for load balancers and Docker). */
   @Get()
-  async checkHealth() {
-    return this.healthService.check();
-  }
-
-  @Get('ready')
-  async checkReadiness() {
-    return this.healthService.checkReadiness();
+  async check() {
+    const result = await this.healthService.check();
+    if (result.status !== 'ok') throw new ServiceUnavailableException(result);
+    return result;
   }
 
   @Get('live')
-  async checkLiveness() {
-    return { status: 'ok', timestamp: new Date().toISOString() };
+  live() {
+    return { status: 'ok' };
   }
 }

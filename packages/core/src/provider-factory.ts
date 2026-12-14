@@ -20,7 +20,7 @@ export function createPrintProvider(env: ProviderEnv): AnyPrintProvider {
     return new PrintifyProvider({
       apiToken: env.PRINTIFY_API_TOKEN,
       shopId: env.PRINTIFY_SHOP_ID,
-      sendToProduction: env.PRINTIFY_SEND_TO_PRODUCTION !== 'false',
+      sendToProduction: env.PRINTIFY_SEND_TO_PRODUCTION === 'true', // default: orders wait "On hold" for approval
     });
   }
   return new MockPrintProvider(Number(env.MOCK_PROVIDER_STEP_SECONDS) || 60);

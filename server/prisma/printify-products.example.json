@@ -1,0 +1,10 @@
+[
+  {
+    "type": "poster",
+    "title": "Poster",
+    "description": "Matte poster",
+    "blueprintId": 0,
+    "printProviderId": 0,
+    "prices": { "PRINTIFY_VARIANT_ID": 2999 }
+  }
+]

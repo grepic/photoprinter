@@ -63,3 +63,9 @@ temp/
 
 # Prisma
 prisma/.env
+
+# Local file storage (STORAGE_PROVIDER=local)
+.storage/
+
+# Printify products config (prices)
+server/prisma/printify-products.json

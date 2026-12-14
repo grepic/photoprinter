@@ -70,7 +70,7 @@ export class PrintifyProvider implements IPrintProvider {
       if (res.ok) return json as T;
       const retryable = res.status === 429 || res.status >= 500;
       lastError = new PrintProviderError(
-        `Printify ${method} ${path} failed with ${res.status}`,
+        `Printify ${method} ${path} failed with ${res.status}${errorSummary(json)}`,
         res.status,
         json,
         retryable,
@@ -123,7 +123,7 @@ export class PrintifyProvider implements IPrintProvider {
       buildPrintifyOrderPayload(order),
     );
     const providerOrderId = String(res.id);
-    if (this.opts.sendToProduction !== false) {
+    if (this.opts.sendToProduction === true) {
       await this.sendToProduction(providerOrderId);
     }
     return { providerOrderId, status: 'submitted' };
@@ -158,6 +158,13 @@ export class PrintifyProvider implements IPrintProvider {
       return false;
     }
   }
+}
+
+/** Printify errors look like {"status":"error","code":8150,"message":"...","errors":{...}}. */
+function errorSummary(body: any): string {
+  if (!body || typeof body !== 'object') return '';
+  const detail = body.errors?.reason || body.message || body.error;
+  return detail ? `: ${typeof detail === 'string' ? detail : JSON.stringify(detail)}`.slice(0, 300) : '';
 }
 
 // ---------------------------------------------------------------------------

@@ -1,27 +1,38 @@
-import { Controller, Get, Post, Body, Param, UseGuards } from '@nestjs/common';
-import { OrdersService } from './orders.service';
+import { Body, Controller, Get, HttpCode, Param, Post, UseGuards } from '@nestjs/common';
+import { Throttle } from '@nestjs/throttler';
+import { quoteSchema } from '@snapprint/shared';
+import { z } from 'zod';
+import { ZodPipe } from '../common/zod-validation.pipe';
 import { JwtAuthGuard } from '../auth/guards/jwt-auth.guard';
 import { CurrentUser } from '../auth/decorators/current-user.decorator';
-import { shippingEstimateSchema } from '@snapprint/shared';
+import type { AuthUser } from '../auth/auth-user';
+import { OrdersService } from './orders.service';
 
 @Controller('orders')
 @UseGuards(JwtAuthGuard)
 export class OrdersController {
   constructor(private ordersService: OrdersService) {}
 
-  @Post('shipping-estimate')
-  async estimateShipping(@CurrentUser() user: any, @Body() dto: any) {
-    const validated = shippingEstimateSchema.parse(dto);
-    return this.ordersService.estimateShipping(user.sub, validated);
+  @Throttle({ default: { limit: 30, ttl: 60_000 } })
+  @HttpCode(200)
+  @Post('quote')
+  quote(@CurrentUser() user: AuthUser, @Body(new ZodPipe(quoteSchema)) dto: z.infer<typeof quoteSchema>) {
+    return this.ordersService.publicQuote(user.sub, dto);
   }
 
   @Get()
-  async findAll(@CurrentUser() user: any) {
+  findAll(@CurrentUser() user: AuthUser) {
     return this.ordersService.findAll(user.sub);
   }
 
   @Get(':id')
-  async findOne(@CurrentUser() user: any, @Param('id') id: string) {
+  findOne(@CurrentUser() user: AuthUser, @Param('id') id: string) {
     return this.ordersService.findOne(id, user.sub);
+  }
+
+  @HttpCode(200)
+  @Post(':id/cancel')
+  cancel(@CurrentUser() user: AuthUser, @Param('id') id: string) {
+    return this.ordersService.cancelUnpaid(id, user.sub);
   }
 }

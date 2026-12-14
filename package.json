@@ -10,28 +10,31 @@
     "worker"
   ],
   "scripts": {
-    "dev": "concurrently \"npm:dev:*\"",
-    "dev:server": "cd server && npm run dev",
-    "dev:worker": "cd worker && npm run dev",
-    "dev:admin": "cd apps/admin && npm run dev",
-    "mobile": "cd apps/mobile && npm start",
-    "build": "npm run build:shared && npm run build:server && npm run build:worker",
-    "build:shared": "cd packages/shared && npm run build",
-    "build:server": "cd server && npm run build",
-    "build:worker": "cd worker && npm run build",
-    "docker:up": "docker-compose up -d",
-    "docker:down": "docker-compose down",
-    "docker:logs": "docker-compose logs -f",
-    "prisma:migrate": "cd server && npx prisma migrate dev",
-    "prisma:generate": "cd server && npx prisma generate",
-    "prisma:studio": "cd server && npx prisma studio",
-    "seed": "cd server && npm run seed"
+    "dev": "concurrently -n api,worker \"npm:dev:server\" \"npm:dev:worker\"",
+    "dev:server": "npm run dev -w @snapprint/server",
+    "dev:worker": "npm run dev -w @snapprint/worker",
+    "dev:admin": "npm run dev -w @snapprint/admin",
+    "mobile": "npm start -w @snapprint/mobile",
+    "build": "npm run build:shared && npm run build:core && npm run prisma:generate && npm run build -w @snapprint/server && npm run build -w @snapprint/worker",
+    "build:shared": "npm run build -w @snapprint/shared",
+    "build:core": "npm run build -w @snapprint/core",
+    "typecheck": "npm run build:shared && npm run build:core && npm run typecheck -w @snapprint/server -w @snapprint/worker -w @snapprint/mobile",
+    "test": "npm test -w @snapprint/core -w @snapprint/server -w @snapprint/worker",
+    "test:e2e": "npm run test:e2e -w @snapprint/server",
+    "prisma:generate": "prisma generate --schema server/prisma/schema.prisma",
+    "prisma:migrate": "npm run prisma:migrate -w @snapprint/server",
+    "prisma:deploy": "npm run prisma:deploy -w @snapprint/server",
+    "seed": "npm run seed -w @snapprint/server",
+    "docker:up": "docker compose up -d --build",
+    "docker:down": "docker compose down",
+    "docker:logs": "docker compose logs -f"
   },
   "devDependencies": {
-    "concurrently": "^8.2.2"
+    "concurrently": "^9.1.0",
+    "prisma": "^5.22.0"
   },
   "engines": {
-    "node": ">=18.0.0",
-    "npm": ">=9.0.0"
+    "node": ">=20.0.0",
+    "npm": ">=10.0.0"
   }
 }

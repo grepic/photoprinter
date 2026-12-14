@@ -1,13 +1,13 @@
 import { Module } from '@nestjs/common';
+import { OrdersModule } from '../orders/orders.module';
 import { PaymentsController } from './payments.controller';
 import { PaymentsService } from './payments.service';
-import { OrdersModule } from '../orders/orders.module';
-import { QueueModule } from '../queue/queue.module';
+import { stripeProvider } from './stripe.provider';
 
 @Module({
-  imports: [OrdersModule, QueueModule],
+  imports: [OrdersModule],
   controllers: [PaymentsController],
-  providers: [PaymentsService],
-  exports: [PaymentsService],
+  providers: [PaymentsService, stripeProvider],
+  exports: [PaymentsService, stripeProvider],
 })
 export class PaymentsModule {}

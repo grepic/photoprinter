@@ -8,20 +8,20 @@ datasource db {
 }
 
 model User {
-  id           String    @id @default(uuid())
-  email        String    @unique
-  passwordHash String
-  name         String
-  avatarUrl    String?
-  refreshToken String?
-  createdAt    DateTime  @default(now())
-  updatedAt    DateTime  @updatedAt
+  id               String   @id @default(uuid())
+  email            String   @unique
+  passwordHash     String
+  name             String
+  avatarUrl        String?
+  role             String   @default("user") // "user" | "admin"
+  /// SHA-256 of the current refresh token (rotated on every refresh).
+  refreshTokenHash String?
+  createdAt        DateTime @default(now())
+  updatedAt        DateTime @updatedAt
 
   addresses Address[]
   designs   Design[]
   orders    Order[]
-
-  @@index([email])
 }
 
 model Address {
@@ -31,7 +31,7 @@ model Address {
   line1         String
   line2         String?
   city          String
-  state         String
+  state         String   @default("")
   zip           String
   country       String
   phone         String
@@ -41,7 +41,6 @@ model Address {
 
   user User @relation(fields: [userId], references: [id], onDelete: Cascade)
 
-  @@index([userId])
   @@index([userId, isDefault])
 }
 
@@ -49,8 +48,9 @@ model Design {
   id              String   @id @default(uuid())
   userId          String
   editorStateJson String   @db.Text
+  /// Uploaded original photo (images/{userId}/{uuid}.jpg).
   sourceImageKey  String
-  finalImageKey   String?
+  /// Small rendered preview of the finished design, for the gallery.
   previewKey      String?
   createdAt       DateTime @default(now())
   updatedAt       DateTime @updatedAt
@@ -58,16 +58,16 @@ model Design {
   user   User    @relation(fields: [userId], references: [id], onDelete: Cascade)
   orders Order[]
 
-  @@index([userId])
-  @@index([createdAt])
+  @@index([userId, createdAt])
 }
 
 model Template {
-  id              String   @id @default(uuid())
+  id              String   @id // stable id used in editor states, e.g. "christmas-frame"
   name            String
-  category        String
+  category        String // frame category or "sticker"
   overlayAssetKey String
   thumbnailKey    String
+  sortOrder       Int      @default(0)
   isActive        Boolean  @default(true)
   createdAt       DateTime @default(now())
   updatedAt       DateTime @updatedAt
@@ -77,11 +77,11 @@ model Template {
 
 model ProductCatalogItem {
   id                String   @id @default(uuid())
-  provider          String
-  providerProductId String
+  provider          String // "printify" | "mock"
+  providerProductId String // Printify: "{blueprintId}-{printProviderId}"
   title             String
   description       String?
-  type              String
+  type              String // print | poster | canvas | calendar
   thumbnailKey      String?
   isActive          Boolean  @default(true)
   createdAt         DateTime @default(now())
@@ -90,7 +90,7 @@ model ProductCatalogItem {
   variants ProductVariant[]
 
   @@unique([provider, providerProductId])
-  @@index([type, isActive])
+  @@index([provider, type, isActive])
 }
 
 model ProductVariant {
@@ -99,7 +99,9 @@ model ProductVariant {
   providerVariantId String
   title             String
   size              String
+  /// Price the customer pays per item.
   priceCents        Int
+  /// JSON ProductVariantMetadata: blueprintId, printProviderId, placeholders, size in inches...
   metadataJson      String   @db.Text
   isActive          Boolean  @default(true)
   createdAt         DateTime @default(now())
@@ -109,29 +111,35 @@ model ProductVariant {
   orders      Order[]
 
   @@unique([catalogItemId, providerVariantId])
-  @@index([catalogItemId, isActive])
 }
 
 model Order {
-  id                   String   @id @default(uuid())
+  id                   String    @id @default(uuid())
   userId               String
   designId             String
   productVariantId     String
   quantity             Int
   status               String
   provider             String
-  providerOrderId      String?
+  providerOrderId      String?   @unique
   trackingNumber       String?
   trackingUrl          String?
-  shippingSnapshotJson String   @db.Text
+  trackingCarrier      String?
+  shippingSnapshotJson String    @db.Text
   subtotalCents        Int
   shippingCents        Int
   taxCents             Int
   totalCents           Int
   currency             String
-  calendarDataJson     String?  @db.Text
-  createdAt            DateTime @default(now())
-  updatedAt            DateTime @updatedAt
+  calendarDataJson     String?   @db.Text
+  /// JSON { position: storageKey } of the rendered print files.
+  printFilesJson       String?   @db.Text
+  /// Why fulfilment stopped (status fulfillment_failed).
+  failureReason        String?
+  paidAt               DateTime?
+  submittedAt          DateTime?
+  createdAt            DateTime  @default(now())
+  updatedAt            DateTime  @updatedAt
 
   user           User           @relation(fields: [userId], references: [id])
   design         Design         @relation(fields: [designId], references: [id])
@@ -140,25 +148,23 @@ model Order {
   events  OrderEvent[]
   payment Payment?
 
-  @@index([userId])
+  @@index([userId, createdAt])
   @@index([status])
-  @@index([createdAt])
-  @@index([providerOrderId])
 }
 
 model Payment {
-  id                      String   @id @default(uuid())
-  orderId                 String   @unique
-  stripePaymentIntentId   String   @unique
-  status                  String
-  amountCents             Int
-  currency                String
-  createdAt               DateTime @default(now())
-  updatedAt               DateTime @updatedAt
+  id                    String   @id @default(uuid())
+  orderId               String   @unique
+  provider              String   @default("stripe") // "stripe" | "mock"
+  /// Stripe PaymentIntent id, or "mock_{orderId}" in mock mode.
+  stripePaymentIntentId String   @unique
+  status                String
+  amountCents           Int
+  currency              String
+  createdAt             DateTime @default(now())
+  updatedAt             DateTime @updatedAt
 
   order Order @relation(fields: [orderId], references: [id], onDelete: Cascade)
-
-  @@index([stripePaymentIntentId])
 }
 
 model OrderEvent {
@@ -171,4 +177,12 @@ model OrderEvent {
   order Order @relation(fields: [orderId], references: [id], onDelete: Cascade)
 
   @@index([orderId, createdAt])
+}
+
+/// Webhook events already handled (Stripe retries deliveries).
+model ProcessedWebhookEvent {
+  id        String   @id // provider event id
+  provider  String
+  type      String
+  createdAt DateTime @default(now())
 }

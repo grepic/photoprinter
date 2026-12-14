@@ -47,13 +47,18 @@ export interface StorageEnv {
   JWT_ACCESS_SECRET?: string;
 }
 
+/** Secret used to sign local file URLs (the API verifies them with the same value). */
+export function fileUrlSecret(env: Pick<StorageEnv, 'FILE_URL_SECRET' | 'JWT_ACCESS_SECRET'>): string {
+  return env.FILE_URL_SECRET || env.JWT_ACCESS_SECRET || 'dev-only-file-url-secret-change-me';
+}
+
 export function createStorage(env: StorageEnv): Storage {
   const provider = (env.STORAGE_PROVIDER || 'local').toLowerCase();
   if (provider === 'local') {
     return new LocalStorage(
       env.LOCAL_STORAGE_DIR || path.resolve(process.cwd(), '.storage'),
       (env.PUBLIC_API_URL || 'http://localhost:3000').replace(/\/+$/, ''),
-      env.FILE_URL_SECRET || env.JWT_ACCESS_SECRET || 'dev-only-file-url-secret-change-me',
+      fileUrlSecret(env),
     );
   }
   if (!env.AWS_ACCESS_KEY_ID || !env.AWS_SECRET_ACCESS_KEY) {

@@ -1,47 +1,39 @@
-.PHONY: help setup up down logs clean
+.PHONY: help install dev build test e2e up down logs seed
 
 help:
-	@echo "SnapPrint Pro - Development Commands"
-	@echo ""
-	@echo "setup         - Initial setup (run once)"
-	@echo "up            - Start all services"
-	@echo "down          - Stop all services"
-	@echo "logs          - View logs"
-	@echo "clean         - Clean up everything"
-	@echo "db-migrate    - Run database migrations"
-	@echo "db-seed       - Seed database"
-	@echo "db-studio     - Open Prisma Studio"
+	@echo "install  - npm install, Prisma client, migrations"
+	@echo "dev      - API + worker + admin locally (needs Postgres and Redis running)"
+	@echo "build    - build everything"
+	@echo "test     - unit tests"
+	@echo "e2e      - whole order flow against the local database"
+	@echo "up/down  - everything in Docker"
+	@echo "seed     - catalog, frames and admin account"
 
-setup:
-	@bash infra/scripts/setup.sh
+install:
+	npm install
+	npm run prisma:generate
+	npm run prisma:deploy
+
+dev:
+	npm run dev
+
+build:
+	npm run build
+
+test:
+	npm test
+
+e2e:
+	npm run test:e2e
 
 up:
-	@docker-compose up -d
-	@echo "✅ Services started"
-	@echo "API: http://localhost:3000"
-	@echo "MinIO Console: http://localhost:9001"
+	docker compose up -d --build
 
 down:
-	@docker-compose down
-	@echo "✅ Services stopped"
+	docker compose down
 
 logs:
-	@docker-compose logs -f
+	docker compose logs -f api worker
 
-clean:
-	@docker-compose down -v
-	@rm -rf node_modules
-	@rm -rf server/node_modules
-	@rm -rf worker/node_modules
-	@rm -rf packages/shared/node_modules
-	@rm -rf apps/mobile/node_modules
-	@echo "✅ Cleaned up"
-
-db-migrate:
-	@cd server && npx prisma migrate dev
-
-db-seed:
-	@cd server && npm run seed
-
-db-studio:
-	@cd server && npx prisma studio
+seed:
+	npm run seed

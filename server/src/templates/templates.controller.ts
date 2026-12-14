@@ -1,18 +1,17 @@
-import { Controller, Get, Query } from '@nestjs/common';
+import { Controller, Get, Param, Query } from '@nestjs/common';
 import { TemplatesService } from './templates.service';
-import { TemplateCategory } from '@snapprint/shared';
 
 @Controller('templates')
 export class TemplatesController {
   constructor(private templatesService: TemplatesService) {}
 
   @Get()
-  async findAll(@Query('category') category?: TemplateCategory) {
-    return this.templatesService.findAll(category);
+  findAll(@Query('category') category?: string) {
+    return this.templatesService.findAll(category?.slice(0, 50));
   }
 
-  @Get('category/:category')
-  async findByCategory(@Query('category') category: TemplateCategory) {
-    return this.templatesService.findByCategory(category);
+  @Get(':id')
+  findOne(@Param('id') id: string) {
+    return this.templatesService.findOne(id);
   }
 }

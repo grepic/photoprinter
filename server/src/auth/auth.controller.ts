@@ -1,33 +1,46 @@
-import { Controller, Post, Body, UseGuards, Req } from '@nestjs/common';
+import { Body, Controller, HttpCode, Post, Req, UseGuards } from '@nestjs/common';
+import { Throttle } from '@nestjs/throttler';
+import type { Request } from 'express';
+import { loginSchema, signupSchema } from '@snapprint/shared';
+import { z } from 'zod';
+import { ZodPipe } from '../common/zod-validation.pipe';
 import { AuthService } from './auth.service';
-import { SignupRequest, LoginRequest } from '@snapprint/shared';
-import { JwtRefreshGuard } from './guards/jwt-refresh.guard';
 import { JwtAuthGuard } from './guards/jwt-auth.guard';
+import { JwtRefreshGuard } from './guards/jwt-refresh.guard';
+import { CurrentUser } from './decorators/current-user.decorator';
+import type { AuthUser } from './auth-user';
+import type { RefreshUser } from './strategies/jwt-refresh.strategy';
 
 @Controller('auth')
 export class AuthController {
   constructor(private authService: AuthService) {}
 
+  @Throttle({ default: { limit: 10, ttl: 60_000 } })
   @Post('signup')
-  async signup(@Body() dto: SignupRequest) {
+  signup(@Body(new ZodPipe(signupSchema)) dto: z.infer<typeof signupSchema>) {
     return this.authService.signup(dto);
   }
 
+  @Throttle({ default: { limit: 10, ttl: 60_000 } })
+  @HttpCode(200)
   @Post('login')
-  async login(@Body() dto: LoginRequest) {
+  login(@Body(new ZodPipe(loginSchema)) dto: z.infer<typeof loginSchema>) {
     return this.authService.login(dto);
   }
 
+  @Throttle({ default: { limit: 30, ttl: 60_000 } })
   @UseGuards(JwtRefreshGuard)
+  @HttpCode(200)
   @Post('refresh')
-  async refresh(@Req() req) {
+  refresh(@Req() req: Request & { user: RefreshUser }) {
     return this.authService.refreshTokens(req.user.sub, req.user.refreshToken);
   }
 
   @UseGuards(JwtAuthGuard)
+  @HttpCode(200)
   @Post('logout')
-  async logout(@Req() req) {
-    await this.authService.logout(req.user.sub);
-    return { message: 'Logged out successfully' };
+  async logout(@CurrentUser() user: AuthUser) {
+    await this.authService.logout(user.sub);
+    return { ok: true };
   }
 }

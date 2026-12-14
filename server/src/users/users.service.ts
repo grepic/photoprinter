@@ -1,42 +1,48 @@
-import { Injectable } from '@nestjs/common';
+import { Injectable, NotFoundException } from '@nestjs/common';
+import type { User as DbUser } from '@prisma/client';
+import type { User } from '@snapprint/shared';
 import { PrismaService } from '../prisma/prisma.service';
-import * as bcrypt from 'bcrypt';
+
+/** The user without secrets, as returned by the API. */
+export function publicUser(u: DbUser): User & { role: string } {
+  return {
+    id: u.id,
+    email: u.email,
+    name: u.name,
+    avatarUrl: u.avatarUrl ?? undefined,
+    role: u.role,
+    createdAt: u.createdAt,
+    updatedAt: u.updatedAt,
+  };
+}
 
 @Injectable()
 export class UsersService {
   constructor(private prisma: PrismaService) {}
 
-  async create(data: { email: string; passwordHash: string; name: string }) {
-    return this.prisma.user.create({
-      data,
-    });
+  create(data: { email: string; passwordHash: string; name: string }) {
+    return this.prisma.user.create({ data });
   }
 
-  async findById(id: string) {
-    return this.prisma.user.findUnique({
-      where: { id },
-    });
+  findById(id: string) {
+    return this.prisma.user.findUnique({ where: { id } });
   }
 
-  async findByEmail(email: string) {
-    return this.prisma.user.findUnique({
-      where: { email },
-    });
+  findByEmail(email: string) {
+    return this.prisma.user.findUnique({ where: { email } });
   }
 
-  async updateRefreshToken(userId: string, refreshToken: string | null) {
-    const hashedToken = refreshToken ? await bcrypt.hash(refreshToken, 10) : null;
-
-    return this.prisma.user.update({
-      where: { id: userId },
-      data: { refreshToken: hashedToken },
-    });
+  async setRefreshTokenHash(userId: string, refreshTokenHash: string | null) {
+    await this.prisma.user.update({ where: { id: userId }, data: { refreshTokenHash } });
   }
 
-  async update(userId: string, data: { name?: string; avatarUrl?: string }) {
-    return this.prisma.user.update({
-      where: { id: userId },
-      data,
-    });
+  async getProfile(userId: string) {
+    const user = await this.findById(userId);
+    if (!user) throw new NotFoundException('User not found');
+    return publicUser(user);
+  }
+
+  async updateProfile(userId: string, data: { name?: string }) {
+    return publicUser(await this.prisma.user.update({ where: { id: userId }, data }));
   }
 }

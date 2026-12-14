@@ -1,17 +1,11 @@
-import {
-  Controller,
-  Get,
-  Post,
-  Patch,
-  Delete,
-  Body,
-  Param,
-  UseGuards,
-} from '@nestjs/common';
-import { AddressesService } from './addresses.service';
+import { Body, Controller, Delete, Get, Param, Patch, Post, UseGuards } from '@nestjs/common';
+import { addressSchema, updateAddressSchema } from '@snapprint/shared';
+import { z } from 'zod';
+import { ZodPipe } from '../common/zod-validation.pipe';
 import { JwtAuthGuard } from '../auth/guards/jwt-auth.guard';
 import { CurrentUser } from '../auth/decorators/current-user.decorator';
-import { addressSchema } from '@snapprint/shared';
+import type { AuthUser } from '../auth/auth-user';
+import { AddressesService } from './addresses.service';
 
 @Controller('addresses')
 @UseGuards(JwtAuthGuard)
@@ -19,33 +13,32 @@ export class AddressesController {
   constructor(private addressesService: AddressesService) {}
 
   @Post()
-  async create(@CurrentUser() user: any, @Body() dto: any) {
-    const validated = addressSchema.parse(dto);
-    return this.addressesService.create(user.sub, validated);
+  create(@CurrentUser() user: AuthUser, @Body(new ZodPipe(addressSchema)) dto: z.infer<typeof addressSchema>) {
+    return this.addressesService.create(user.sub, dto);
   }
 
   @Get()
-  async findAll(@CurrentUser() user: any) {
+  findAll(@CurrentUser() user: AuthUser) {
     return this.addressesService.findAll(user.sub);
   }
 
   @Get(':id')
-  async findOne(@CurrentUser() user: any, @Param('id') id: string) {
+  findOne(@CurrentUser() user: AuthUser, @Param('id') id: string) {
     return this.addressesService.findOne(id, user.sub);
   }
 
   @Patch(':id')
-  async update(
-    @CurrentUser() user: any,
+  update(
+    @CurrentUser() user: AuthUser,
     @Param('id') id: string,
-    @Body() dto: any
+    @Body(new ZodPipe(updateAddressSchema)) dto: z.infer<typeof updateAddressSchema>,
   ) {
     return this.addressesService.update(id, user.sub, dto);
   }
 
   @Delete(':id')
-  async delete(@CurrentUser() user: any, @Param('id') id: string) {
+  async delete(@CurrentUser() user: AuthUser, @Param('id') id: string) {
     await this.addressesService.delete(id, user.sub);
-    return { message: 'Address deleted' };
+    return { ok: true };
   }
 }

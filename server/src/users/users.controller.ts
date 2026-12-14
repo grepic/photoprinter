@@ -1,7 +1,11 @@
-import { Controller, Get, Patch, Body, UseGuards } from '@nestjs/common';
-import { UsersService } from './users.service';
+import { Body, Controller, Get, Patch, UseGuards } from '@nestjs/common';
+import { updateProfileSchema } from '@snapprint/shared';
+import { z } from 'zod';
+import { ZodPipe } from '../common/zod-validation.pipe';
 import { JwtAuthGuard } from '../auth/guards/jwt-auth.guard';
 import { CurrentUser } from '../auth/decorators/current-user.decorator';
+import type { AuthUser } from '../auth/auth-user';
+import { UsersService } from './users.service';
 
 @Controller('users')
 @UseGuards(JwtAuthGuard)
@@ -9,19 +13,12 @@ export class UsersController {
   constructor(private usersService: UsersService) {}
 
   @Get('me')
-  async getProfile(@CurrentUser() user: any) {
-    const profile = await this.usersService.findById(user.sub);
-    const { passwordHash, refreshToken, ...result } = profile;
-    return result;
+  me(@CurrentUser() user: AuthUser) {
+    return this.usersService.getProfile(user.sub);
   }
 
   @Patch('me')
-  async updateProfile(
-    @CurrentUser() user: any,
-    @Body() dto: { name?: string; avatarUrl?: string }
-  ) {
-    const updated = await this.usersService.update(user.sub, dto);
-    const { passwordHash, refreshToken, ...result } = updated;
-    return result;
+  update(@CurrentUser() user: AuthUser, @Body(new ZodPipe(updateProfileSchema)) dto: z.infer<typeof updateProfileSchema>) {
+    return this.usersService.updateProfile(user.sub, dto);
   }
 }

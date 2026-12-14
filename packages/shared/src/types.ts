@@ -177,6 +177,8 @@ export interface ProductVariantMetadata {
   printProviderId?: number;
   /** Print areas of the variant, from the Printify catalog. */
   placeholders?: ProviderPlaceholder[];
+  /** Calendars: the provider prints the dates itself and wants photos only. */
+  printsCalendarGrid?: boolean;
   [key: string]: any;
 }
 

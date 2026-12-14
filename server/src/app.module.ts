@@ -1,7 +1,11 @@
 import { Module } from '@nestjs/common';
+import { APP_GUARD } from '@nestjs/core';
 import { ConfigModule } from '@nestjs/config';
-import { ThrottlerModule } from '@nestjs/throttler';
+import { ThrottlerGuard, ThrottlerModule } from '@nestjs/throttler';
+import { validateEnv } from './config/env.validation';
 import { PrismaModule } from './prisma/prisma.module';
+import { CoreModule } from './core/core.module';
+import { QueueModule } from './queue/queue.module';
 import { AuthModule } from './auth/auth.module';
 import { UsersModule } from './users/users.module';
 import { AddressesModule } from './addresses/addresses.module';
@@ -12,34 +16,24 @@ import { ProductsModule } from './products/products.module';
 import { OrdersModule } from './orders/orders.module';
 import { PaymentsModule } from './payments/payments.module';
 import { WebhooksModule } from './webhooks/webhooks.module';
-import { StorageModule } from './storage/storage.module';
-import { ProvidersModule } from './providers/providers.module';
-import { QueueModule } from './queue/queue.module';
 import { HealthModule } from './health/health.module';
-import { LoggerModule } from './common/logger/logger.module';
-import { CacheModule } from './common/cache/cache.module';
-import { EmailModule } from './email/email.module';
+import { PublicModule } from './public/public.module';
+import { AdminModule } from './admin/admin.module';
 
 @Module({
   imports: [
     ConfigModule.forRoot({
       isGlobal: true,
-      validate: (config) => {
-        const { validateEnv } = require('./config/env.validation');
-        return validateEnv(config);
-      },
+      // The server can be started from the repo root or from server/.
+      envFilePath: ['.env', '../.env'],
+      validate: validateEnv,
     }),
-    ThrottlerModule.forRoot([
-      {
-        ttl: 60000,
-        limit: 100,
-      },
-    ]),
+    ThrottlerModule.forRoot([{ name: 'default', ttl: 60_000, limit: 120 }]),
     PrismaModule,
-    LoggerModule,
-    CacheModule,
-    EmailModule,
+    CoreModule,
+    QueueModule,
     HealthModule,
+    PublicModule,
     AuthModule,
     UsersModule,
     AddressesModule,
@@ -50,9 +44,8 @@ import { EmailModule } from './email/email.module';
     OrdersModule,
     PaymentsModule,
     WebhooksModule,
-    StorageModule,
-    ProvidersModule,
-    QueueModule,
+    AdminModule,
   ],
+  providers: [{ provide: APP_GUARD, useClass: ThrottlerGuard }],
 })
 export class AppModule {}

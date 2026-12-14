@@ -1,106 +1,67 @@
-import { Injectable, BadRequestException } from '@nestjs/common';
-import { StorageService } from '../storage/storage.service';
-import * as sharp from 'sharp';
+import { BadRequestException, Inject, Injectable, UnsupportedMediaTypeException } from '@nestjs/common';
+import { randomUUID } from 'crypto';
+import sharp from 'sharp';
+import type { Storage } from '@snapprint/core';
+import { IMAGE_UPLOAD_LIMITS, type UploadImageResponse } from '@snapprint/shared';
+import { STORAGE } from '../core/tokens';
+import { originalKey, previewKeyOf } from './image-keys';
+
+const PREVIEW_SIDE = 1600;
 
 @Injectable()
 export class ImagesService {
-  constructor(private storageService: StorageService) {}
+  constructor(@Inject(STORAGE) private storage: Storage) {}
 
-  async uploadImage(file: Express.Multer.File, userId: string): Promise<{
-    originalKey: string;
-    previewKey: string;
-  }> {
-    // Validate image
-    if (!file.mimetype.startsWith('image/')) {
-      throw new BadRequestException('File must be an image');
+  /**
+   * Stores the photo as a full-resolution JPEG (EXIF orientation applied) plus a
+   * screen-size preview. The original keeps every pixel: it is what gets printed.
+   */
+  async upload(userId: string, file: Buffer): Promise<UploadImageResponse> {
+    let image: sharp.Sharp;
+    let width: number;
+    let height: number;
+    try {
+      image = sharp(file, { failOn: 'error', limitInputPixels: 120_000_000 }).rotate();
+      const meta = await image.metadata();
+      // metadata() reports the stored size; swap for EXIF orientations 5-8 (rotated 90°).
+      const swap = (meta.orientation ?? 1) >= 5;
+      width = (swap ? meta.height : meta.width) ?? 0;
+      height = (swap ? meta.width : meta.height) ?? 0;
+    } catch {
+      throw new UnsupportedMediaTypeException(
+        'This image format is not supported. Please choose a JPEG, PNG or WebP photo.',
+      );
+    }
+    const { minWidth, minHeight, maxWidth, maxHeight } = IMAGE_UPLOAD_LIMITS;
+    if (Math.min(width, height) < Math.min(minWidth, minHeight)) {
+      throw new BadRequestException(`The photo is too small to print (at least ${minWidth} px on each side).`);
+    }
+    if (width > maxWidth || height > maxHeight) {
+      throw new BadRequestException(`The photo is too large (at most ${maxWidth} px on each side).`);
     }
 
-    // Process original
-    const processedBuffer = await sharp(file.buffer)
-      .resize(4000, 4000, { fit: 'inside', withoutEnlargement: true })
-      .jpeg({ quality: 95 })
-      .toBuffer();
-
-    // Create preview/thumbnail
-    const previewBuffer = await sharp(file.buffer)
-      .resize(800, 800, { fit: 'inside' })
-      .jpeg({ quality: 80 })
-      .toBuffer();
-
-    // Upload both
-    const [originalKey, previewKey] = await Promise.all([
-      this.storageService.upload(processedBuffer, 'image/jpeg', `images/${userId}`, {
-        userId,
-        type: 'original',
-      }),
-      this.storageService.upload(previewBuffer, 'image/jpeg', `images/${userId}/previews`, {
-        userId,
-        type: 'preview',
-      }),
+    const id = randomUUID();
+    const key = originalKey(userId, id);
+    const previewKey = previewKeyOf(key);
+    const [original, preview] = await Promise.all([
+      image.clone().flatten({ background: '#ffffff' }).jpeg({ quality: 95, chromaSubsampling: '4:4:4' }).toBuffer(),
+      image
+        .clone()
+        .flatten({ background: '#ffffff' })
+        .resize(PREVIEW_SIDE, PREVIEW_SIDE, { fit: 'inside', withoutEnlargement: true })
+        .jpeg({ quality: 82 })
+        .toBuffer(),
     ]);
-
-    return { originalKey, previewKey };
-  }
-
-  async getSignedUploadUrl(userId: string) {
-    return this.storageService.getUploadUrl(`images/${userId}`, 'image/jpeg');
-  }
-
-  async processDesignImage(
-    sourceKey: string,
-    filters: any,
-    crop?: any
-  ): Promise<{ finalKey: string; previewKey: string }> {
-    // Get source image
-    const sourceBuffer = await this.storageService.getBuffer(sourceKey);
-
-    // Apply transformations
-    let pipeline = sharp(sourceBuffer);
-
-    // Apply crop if specified
-    if (crop) {
-      pipeline = pipeline.extract({
-        left: Math.round(crop.x),
-        top: Math.round(crop.y),
-        width: Math.round(crop.width),
-        height: Math.round(crop.height),
-      });
-    }
-
-    // Apply filters
-    if (filters.brightness !== 0) {
-      pipeline = pipeline.modulate({
-        brightness: 1 + (filters.brightness / 100),
-      });
-    }
-
-    if (filters.saturation !== 0) {
-      pipeline = pipeline.modulate({
-        saturation: 1 + (filters.saturation / 100),
-      });
-    }
-
-    if (filters.blur > 0) {
-      pipeline = pipeline.blur(filters.blur / 10);
-    }
-
-    // Generate final print-ready version
-    const finalBuffer = await pipeline
-      .jpeg({ quality: 100 })
-      .toBuffer();
-
-    // Generate preview
-    const previewBuffer = await sharp(finalBuffer)
-      .resize(800, 800, { fit: 'inside' })
-      .jpeg({ quality: 80 })
-      .toBuffer();
-
-    // Upload both
-    const [finalKey, previewKey] = await Promise.all([
-      this.storageService.upload(finalBuffer, 'image/jpeg', 'designs/final'),
-      this.storageService.upload(previewBuffer, 'image/jpeg', 'designs/previews'),
+    await Promise.all([
+      this.storage.put(key, original, 'image/jpeg', { userId }),
+      this.storage.put(previewKey, preview, 'image/jpeg', { userId }),
     ]);
-
-    return { finalKey, previewKey };
+    return {
+      originalKey: key,
+      previewKey,
+      previewUrl: await this.storage.signedGetUrl(previewKey, 24 * 3600),
+      width,
+      height,
+    };
   }
 }

@@ -1,240 +1,148 @@
-import { Injectable, NotFoundException, BadRequestException } from '@nestjs/common';
-import { PrismaService } from '../prisma/prisma.service';
-import { ProductsService } from '../products/products.service';
-import { AddressesService } from '../addresses/addresses.service';
-import { DesignsService } from '../designs/designs.service';
-import { PrintifyProvider } from '../providers/printify.provider';
 import {
-  ShippingEstimateRequest,
-  ShippingEstimateResponse,
-  OrderStatus,
-  CalendarData,
-} from '@snapprint/shared';
+  BadGatewayException,
+  BadRequestException,
+  Inject,
+  Injectable,
+  Logger,
+  NotFoundException,
+} from '@nestjs/common';
+import { ConfigService } from '@nestjs/config';
+import type { Prisma } from '@prisma/client';
+import type { AnyPrintProvider, Storage } from '@snapprint/core';
+import type { CalendarData, QuoteRequest, QuoteResponse, ShippingSnapshot } from '@snapprint/shared';
+import type { Env } from '../config/env.validation';
+import { parseJson } from '../common/json';
+import { PRINT_PROVIDER, STORAGE } from '../core/tokens';
+import { PrismaService } from '../prisma/prisma.service';
+import { AddressesService, shippingSnapshotOf } from '../addresses/addresses.service';
+import { ProductsService, variantMetadata, type VariantWithItem } from '../products/products.service';
+import { computeTotals } from './pricing';
+
+const URL_TTL = 24 * 3600;
+
+const orderInclude = {
+  productVariant: { include: { catalogItem: true } },
+  design: true,
+  events: { orderBy: { createdAt: 'desc' } },
+  payment: true,
+} satisfies Prisma.OrderInclude;
+
+type OrderWithRelations = Prisma.OrderGetPayload<{ include: typeof orderInclude }>;
+
+export interface PricedQuote extends QuoteResponse {
+  variant: VariantWithItem;
+  shipping: ShippingSnapshot;
+}
 
 @Injectable()
 export class OrdersService {
+  private readonly log = new Logger(OrdersService.name);
+
   constructor(
     private prisma: PrismaService,
-    private productsService: ProductsService,
-    private addressesService: AddressesService,
-    private designsService: DesignsService,
-    private printifyProvider: PrintifyProvider,
+    private config: ConfigService<Env, true>,
+    private products: ProductsService,
+    private addresses: AddressesService,
+    @Inject(PRINT_PROVIDER) private provider: AnyPrintProvider,
+    @Inject(STORAGE) private storage: Storage,
   ) {}
 
-  async estimateShipping(
-    userId: string,
-    dto: ShippingEstimateRequest
-  ): Promise<ShippingEstimateResponse> {
-    // Get address
-    const address = await this.addressesService.findOne(dto.addressId, userId);
-
-    // Get variants and validate
-    const variants = await Promise.all(
-      dto.items.map(item => this.productsService.findVariant(item.productVariantId))
-    );
-
-    // Get shipping from provider
-    const shippingRate = await this.printifyProvider.getShippingRates(
-      {
-        recipientName: address.recipientName,
-        line1: address.line1,
-        line2: address.line2,
-        city: address.city,
-        state: address.state,
-        zip: address.zip,
-        country: address.country,
-        phone: address.phone,
-      },
-      dto.items.map(item => ({
-        variantId: variants.find(v => v.id === item.productVariantId)?.providerVariantId,
-        quantity: item.quantity,
-      }))
-    );
-
-    // Calculate tax (simple 8% for now - you'd use a real tax service)
-    const subtotal = dto.items.reduce((sum, item) => {
-      const variant = variants.find(v => v.id === item.productVariantId);
-      return sum + (variant.priceCents * item.quantity);
-    }, 0);
-
-    const taxCents = Math.round(subtotal * 0.08);
-
+  /** Price of an order: item price × quantity, the provider's shipping price and tax. */
+  async quote(userId: string, dto: QuoteRequest): Promise<PricedQuote> {
+    const [variant, address] = await Promise.all([
+      this.products.getOrderableVariant(dto.productVariantId),
+      this.addresses.findOne(dto.addressId, userId),
+    ]);
+    const shipping = shippingSnapshotOf(address);
+    const meta = variantMetadata(variant);
+    let rate;
+    try {
+      rate = await this.provider.getShippingRates(shipping, [
+        {
+          variantId: variant.providerVariantId,
+          blueprintId: meta.blueprintId,
+          printProviderId: meta.printProviderId,
+          quantity: dto.quantity,
+        },
+      ]);
+    } catch (e) {
+      this.log.warn(`Shipping quote failed for variant ${variant.id}: ${(e as Error).message}`);
+      throw new BadGatewayException(
+        'The shipping price is not available for this address right now. Check the address or try again later.',
+      );
+    }
+    const totals = computeTotals({
+      unitPriceCents: variant.priceCents,
+      quantity: dto.quantity,
+      shippingCents: rate.standard,
+      taxRatePercent: this.config.get('TAX_RATE_PERCENT', { infer: true }),
+    });
     return {
-      shippingCents: shippingRate.standard,
-      taxCents,
-      estimatedDays: shippingRate.estimatedDays,
+      ...totals,
+      currency: this.config.get('CURRENCY', { infer: true }),
+      estimatedDays: rate.estimatedDays,
+      variant,
+      shipping,
     };
   }
 
-  async createOrder(
-    userId: string,
-    data: {
-      designId: string;
-      productVariantId: string;
-      quantity: number;
-      addressId: string;
-      calendarData?: CalendarData;
-    }
-  ) {
-    // Validate design ownership
-    const design = await this.designsService.findOne(data.designId, userId);
-
-    // Get variant
-    const variant = await this.productsService.findVariant(data.productVariantId);
-
-    // Get address
-    const address = await this.addressesService.findOne(data.addressId, userId);
-
-    // Calculate costs
-    const subtotalCents = variant.priceCents * data.quantity;
-
-    const shippingEstimate = await this.estimateShipping(userId, {
-      addressId: data.addressId,
-      items: [{ productVariantId: data.productVariantId, quantity: data.quantity }],
-    });
-
-    const totalCents = subtotalCents + shippingEstimate.shippingCents + shippingEstimate.taxCents;
-
-    // Create order
-    const order = await this.prisma.order.create({
-      data: {
-        userId,
-        designId: data.designId,
-        productVariantId: data.productVariantId,
-        quantity: data.quantity,
-        status: 'pending_payment',
-        provider: 'printify',
-        shippingSnapshotJson: JSON.stringify({
-          recipientName: address.recipientName,
-          line1: address.line1,
-          line2: address.line2,
-          city: address.city,
-          state: address.state,
-          zip: address.zip,
-          country: address.country,
-          phone: address.phone,
-        }),
-        subtotalCents,
-        shippingCents: shippingEstimate.shippingCents,
-        taxCents: shippingEstimate.taxCents,
-        totalCents,
-        currency: 'usd',
-        calendarDataJson: data.calendarData ? JSON.stringify(data.calendarData) : null,
-      },
-    });
-
-    // Create initial event
-    await this.createEvent(order.id, 'created', {});
-
-    return order;
+  async publicQuote(userId: string, dto: QuoteRequest): Promise<QuoteResponse> {
+    const { variant: _v, shipping: _s, ...quote } = await this.quote(userId, dto);
+    return quote;
   }
 
   async findAll(userId: string) {
     const orders = await this.prisma.order.findMany({
       where: { userId },
-      include: {
-        design: true,
-        productVariant: {
-          include: {
-            catalogItem: true,
-          },
-        },
-        events: {
-          orderBy: { createdAt: 'desc' },
-        },
-        payment: true,
-      },
+      include: orderInclude,
       orderBy: { createdAt: 'desc' },
+      take: 100,
     });
-
-    return orders.map(order => ({
-      ...order,
-      shippingSnapshot: JSON.parse(order.shippingSnapshotJson),
-      calendarData: order.calendarDataJson ? JSON.parse(order.calendarDataJson) : null,
-      design: {
-        ...order.design,
-        editorState: JSON.parse(order.design.editorStateJson),
-      },
-      productVariant: {
-        ...order.productVariant,
-        metadata: JSON.parse(order.productVariant.metadataJson),
-      },
-      events: order.events.map(e => ({
-        ...e,
-        payload: JSON.parse(e.payloadJson),
-      })),
-    }));
+    return Promise.all(orders.map((o) => this.serialize(o)));
   }
 
   async findOne(id: string, userId: string) {
-    const order = await this.prisma.order.findFirst({
-      where: { id, userId },
-      include: {
-        design: true,
-        productVariant: {
-          include: {
-            catalogItem: true,
-          },
-        },
-        events: {
-          orderBy: { createdAt: 'desc' },
-        },
-        payment: true,
-      },
+    const order = await this.prisma.order.findFirst({ where: { id, userId }, include: orderInclude });
+    if (!order) throw new NotFoundException('Order not found');
+    return this.serialize(order);
+  }
+
+  /** The customer may drop an order they have not paid for. */
+  async cancelUnpaid(id: string, userId: string) {
+    const changed = await this.prisma.order.updateMany({
+      where: { id, userId, status: { in: ['pending_payment', 'payment_failed'] } },
+      data: { status: 'cancelled' },
     });
+    if (!changed.count) throw new BadRequestException('Only unpaid orders can be cancelled here');
+    await this.addEvent(id, 'cancelled', { reason: 'Cancelled before payment' });
+    return this.findOne(id, userId);
+  }
 
-    if (!order) {
-      throw new NotFoundException('Order not found');
-    }
+  addEvent(orderId: string, type: string, payload: Record<string, unknown> = {}) {
+    return this.prisma.orderEvent.create({ data: { orderId, type, payloadJson: JSON.stringify(payload) } });
+  }
 
+  async serialize(o: OrderWithRelations) {
+    const { shippingSnapshotJson, calendarDataJson, printFilesJson: _files, productVariant, design, events, payment, ...rest } = o;
+    const { metadataJson: _meta, ...variant } = productVariant;
     return {
-      ...order,
-      shippingSnapshot: JSON.parse(order.shippingSnapshotJson),
-      calendarData: order.calendarDataJson ? JSON.parse(order.calendarDataJson) : null,
+      ...rest,
+      shippingSnapshot: parseJson<ShippingSnapshot | null>(shippingSnapshotJson, null),
+      calendarData: parseJson<CalendarData | null>(calendarDataJson, null),
+      productVariant: { ...variant, metadata: variantMetadata(productVariant) },
       design: {
-        ...order.design,
-        editorState: JSON.parse(order.design.editorStateJson),
+        id: design.id,
+        previewUrl: design.previewKey ? await this.storage.signedGetUrl(design.previewKey, URL_TTL) : null,
       },
-      productVariant: {
-        ...order.productVariant,
-        metadata: JSON.parse(order.productVariant.metadataJson),
-      },
-      events: order.events.map(e => ({
-        ...e,
-        payload: JSON.parse(e.payloadJson),
+      events: events.map((e) => ({
+        id: e.id,
+        type: e.type,
+        payload: parseJson<Record<string, unknown>>(e.payloadJson, {}),
+        createdAt: e.createdAt,
       })),
+      payment: payment
+        ? { status: payment.status, provider: payment.provider, amountCents: payment.amountCents, currency: payment.currency }
+        : null,
     };
-  }
-
-  async updateStatus(orderId: string, status: OrderStatus, metadata?: any) {
-    const order = await this.prisma.order.update({
-      where: { id: orderId },
-      data: {
-        status,
-        ...(metadata?.trackingNumber && { trackingNumber: metadata.trackingNumber }),
-        ...(metadata?.trackingUrl && { trackingUrl: metadata.trackingUrl }),
-      },
-    });
-
-    await this.createEvent(orderId, status as any, metadata || {});
-
-    return order;
-  }
-
-  async setProviderOrderId(orderId: string, providerOrderId: string) {
-    return this.prisma.order.update({
-      where: { id: orderId },
-      data: { providerOrderId },
-    });
-  }
-
-  async createEvent(orderId: string, type: string, payload: any) {
-    return this.prisma.orderEvent.create({
-      data: {
-        orderId,
-        type,
-        payloadJson: JSON.stringify(payload),
-      },
-    });
   }
 }
