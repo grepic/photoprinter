@@ -1,6 +1,8 @@
+import './globals.css';
+
 export const metadata = {
-  title: 'SnapPrint Pro Admin',
-  description: 'Admin dashboard for SnapPrint Pro',
+  title: 'SnapPrint Pro admin',
+  robots: { index: false, follow: false },
 };
 
 export default function RootLayout({ children }: { children: React.ReactNode }) {

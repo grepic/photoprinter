@@ -18,7 +18,7 @@
     "build": "npm run build:shared && npm run build:core && npm run prisma:generate && npm run build -w @snapprint/server && npm run build -w @snapprint/worker",
     "build:shared": "npm run build -w @snapprint/shared",
     "build:core": "npm run build -w @snapprint/core",
-    "typecheck": "npm run build:shared && npm run build:core && npm run typecheck -w @snapprint/server -w @snapprint/worker -w @snapprint/mobile",
+    "typecheck": "npm run build:shared && npm run build:core && npm run typecheck -w @snapprint/server -w @snapprint/worker -w @snapprint/mobile -w @snapprint/admin",
     "test": "npm test -w @snapprint/core -w @snapprint/server -w @snapprint/worker",
     "test:e2e": "npm run test:e2e -w @snapprint/server",
     "prisma:generate": "prisma generate --schema server/prisma/schema.prisma",

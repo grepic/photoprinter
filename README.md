@@ -1,299 +1,121 @@
 # SnapPrint Pro
 
-A production-ready photo printing mobile app with Snapchat-like filters, themed overlays, and print-on-demand fulfillment.
+A phone app for printing your photos: take or pick a photo, edit it (filters,
+frames, stickers, text, crop), choose a print, poster, canvas or wall calendar,
+pay, and the order goes to [Printify](https://printify.com) for printing and
+shipping. The customer follows the order until it arrives.
 
-## Features
+| Part | What it is |
+| --- | --- |
+| `apps/mobile` | Expo (React Native) app for customers |
+| `apps/admin` | Next.js admin panel: revenue, orders, retry failed orders |
+| `server` | NestJS API with Postgres (Prisma) |
+| `worker` | BullMQ jobs: renders print files, sends orders to Printify, follows their status |
+| `packages/core` | Server-only code shared by API and worker: rendering, storage, Printify |
+| `packages/shared` | Types and validation shared with the app |
 
-- 📸 Photo capture and upload
-- 🎨 Advanced photo editor with filters and overlays
-- 🖼️ Multiple product types (prints, posters, canvas, calendars)
-- 💳 Stripe payment integration
-- 📦 Printify print-on-demand fulfillment
-- 📱 Real-time order tracking
-- 🎄 Themed templates (Christmas, Valentine's, Travel, etc.)
+## How an order flows
 
-## Architecture
+1. The app uploads the photo (`POST /api/images/upload`); the API stores the original and a preview.
+2. The editor saves a design. Positions are fractions of the picture (0..1), so the
+   server renders the same result at any print size. `POST /api/designs/preview`
+   shows the server's own rendering before buying.
+3. `POST /api/orders/quote` prices the product, shipping (from Printify) and tax.
+4. `POST /api/payments/create-intent` creates the order and a Stripe PaymentIntent.
+   Repeating the call reuses the same order and payment, so a double tap never charges twice.
+5. Stripe's webhook marks the order paid and queues it.
+6. The worker renders a 300 dpi file for each print area, uploads it, and creates the
+   Printify order with the order id as `external_id` (a retry finds the existing order
+   instead of creating a second one).
+7. Printify's webhook and a periodic check move the order to in production, shipped
+   (with tracking) and delivered.
 
-```
-/apps
-  /mobile       - React Native (Expo) mobile app
-  /admin        - Next.js admin dashboard
-/server         - NestJS API server
-/worker         - BullMQ background workers
-/packages
-  /shared       - Shared types and utilities
-/infra          - Docker Compose and infrastructure
-```
+By default Printify orders wait **On hold** in your Printify account until you approve
+them there (`PRINTIFY_SEND_TO_PRODUCTION=false`). Set it to `true` once you trust the flow.
 
-## Prerequisites
+## Run it locally (no accounts needed)
 
-- Node.js 18+
-- Docker and Docker Compose
-- Expo CLI (`npm install -g expo-cli`)
-- Stripe account (test mode)
-- Printify account
+With the default `.env` everything is local: test payments instead of Stripe, a
+simulated print provider that "ships" after a minute, and files on disk.
 
-## Quick Start
-
-### 1. Clone and Install
+Needs Node 20+ and Postgres 16 and Redis 7 running (or Docker, below).
 
 ```bash
-git clone <repository-url>
-cd photoprinter
+cp .env.example .env              # set JWT_ACCESS_SECRET and JWT_REFRESH_SECRET (openssl rand -hex 32)
 npm install
-```
-
-### 2. Set Up Environment
-
-```bash
-cp .env.example .env
-# Edit .env with your API keys
-```
-
-### 3. Start Infrastructure
-
-```bash
-docker-compose up -d
-```
-
-This starts:
-- PostgreSQL (port 5432)
-- Redis (port 6379)
-- MinIO (port 9000, console: 9001)
-- Nginx (port 80)
-
-### 4. Run Database Migrations
-
-```bash
 npm run prisma:generate
-npm run prisma:migrate
-npm run seed
+npm run prisma:deploy             # creates the tables
+ADMIN_EMAIL=you@example.com ADMIN_PASSWORD='a long password' npm run seed
+npm run build:shared && npm run build:core
+npm run dev                       # API on :3000 and the worker
+npm run dev:admin                 # admin panel on :3001
+npm run mobile                    # Expo; set EXPO_PUBLIC_API_URL to your computer's LAN address for a real phone
 ```
 
-### 5. Start Development Servers
+Or everything in Docker:
 
 ```bash
-# Terminal 1 - API Server
-cd server && npm run dev
-
-# Terminal 2 - Worker
-cd worker && npm run dev
-
-# Terminal 3 - Mobile App
-cd apps/mobile && npm start
-
-# Terminal 4 - Admin (optional)
-cd apps/admin && npm run dev
+cp .env.example .env              # set the two JWT secrets
+docker compose up -d --build
+docker compose run --rm api npm run seed
 ```
 
-## Mobile App Development
+Check it: `curl http://localhost:3000/api/health`.
+
+## Tests
 
 ```bash
-cd apps/mobile
-
-# Start Expo
-npm start
-
-# Run on iOS simulator
-npm run ios
-
-# Run on Android emulator
-npm run android
+npm test          # unit tests: rendering, Printify client, storage, pricing, statuses, config
+npm run test:e2e  # whole order on the local database: sign up, upload, design, pay, print files, shipped
 ```
 
-## API Documentation
+## Going live
 
-The API runs on `http://localhost:3000`
+1. **Stripe:** set `STRIPE_SECRET_KEY`, `STRIPE_PUBLISHABLE_KEY` and add a webhook to
+   `https://<api>/api/webhooks/stripe` for `payment_intent.succeeded`,
+   `payment_intent.processing`, `payment_intent.payment_failed`,
+   `payment_intent.canceled` and `charge.refunded`; put its secret in `STRIPE_WEBHOOK_SECRET`.
+2. **Storage:** Printify downloads print files over HTTPS, so use S3, R2 or MinIO
+   behind HTTPS (`STORAGE_PROVIDER=s3` and the `AWS_*` / `S3_*` settings).
+3. **Printify:** set `PRINT_PROVIDER=printify`, `PRINTIFY_API_TOKEN`, `PRINTIFY_SHOP_ID`.
+   Choose products: `npm run printify:import -w @snapprint/server -- --search canvas`
+   lists blueprints and print providers; copy
+   `server/prisma/printify-products.example.json` to `printify-products.json`, fill in
+   your products and retail prices, then run `npm run printify:import -w @snapprint/server`.
+   Optionally register a webhook to `https://<api>/api/webhooks/printify` with a secret
+   in `PRINTIFY_WEBHOOK_SECRET` (orders are also checked every 30 minutes).
+4. **Before real customers:** place one order and check it in Printify while it is on hold,
+   especially the calendar (13 pages: cover + 12 months).
+5. `NODE_ENV=production` refuses to start with test payments, the simulated provider or
+   weak secrets.
 
-### Authentication
+The API image runs pending migrations on start. Build with
+`docker build --target api .` and `docker build --target worker .`.
 
-```bash
-# Sign up
-POST /auth/signup
-{
-  "email": "user@example.com",
-  "password": "password123",
-  "name": "John Doe"
-}
+## API
 
-# Login
-POST /auth/login
-{
-  "email": "user@example.com",
-  "password": "password123"
-}
-```
+All under `/api`. Signed-in routes take `Authorization: Bearer <access token>`.
 
-### Orders Flow
+| Route | |
+| --- | --- |
+| `GET /config` | Payment mode, Stripe publishable key, currency |
+| `POST /auth/signup`, `/auth/login`, `/auth/refresh`, `/auth/logout` | Accounts; refresh tokens rotate on every use |
+| `GET/PATCH /users/me` | Profile |
+| `GET/POST/PATCH/DELETE /addresses` | Shipping addresses |
+| `POST /images/upload` | Photo upload (multipart `file`, JPEG/PNG/WebP, up to 25 MB) |
+| `GET /templates`, `/templates?category=sticker` | Frames and stickers |
+| `GET /products`, `/products/:id` | Catalog with variants and prices |
+| `POST /designs/preview` | Server rendering of an unsaved design |
+| `GET/POST/PATCH/DELETE /designs` | Saved designs |
+| `POST /orders/quote` | Price, shipping and tax |
+| `GET /orders`, `/orders/:id`, `POST /orders/:id/cancel` | Orders with their history |
+| `POST /payments/create-intent` | Starts payment; `POST /payments/mock-confirm` in test mode |
+| `POST /webhooks/stripe`, `/webhooks/printify` | Signed webhooks |
+| `GET /admin/stats`, `/admin/orders`, `POST /admin/orders/:id/retry` | Admin only |
+| `GET /health` | Database and Redis check |
 
-1. Upload image → `POST /images/upload`
-2. Create design → `POST /designs`
-3. Get shipping rates → `POST /orders/shipping-estimate`
-4. Create payment intent → `POST /payments/create-intent`
-5. Confirm payment (client-side Stripe)
-6. Order auto-created via webhook
-7. Track order → `GET /orders/:id`
+## Not done yet
 
-## Stripe Webhook Setup
-
-### Local Development (using Stripe CLI)
-
-```bash
-# Install Stripe CLI
-brew install stripe/stripe-cli/stripe
-
-# Login
-stripe login
-
-# Forward webhooks to local server
-stripe listen --forward-to localhost:3000/webhooks/stripe
-
-# Copy the webhook signing secret to .env
-STRIPE_WEBHOOK_SECRET=whsec_xxxxx
-```
-
-### Production
-
-1. Go to Stripe Dashboard → Webhooks
-2. Add endpoint: `https://yourdomain.com/webhooks/stripe`
-3. Select events: `payment_intent.succeeded`, `payment_intent.payment_failed`
-4. Copy signing secret to environment
-
-## Printify Setup
-
-1. Create account at https://printify.com
-2. Create a shop
-3. Get API token from Settings → API
-4. Add to `.env`:
-   ```
-   PRINTIFY_API_TOKEN=your_token
-   PRINTIFY_SHOP_ID=your_shop_id
-   ```
-
-## Database Schema
-
-See `server/prisma/schema.prisma` for complete schema.
-
-Key models:
-- **User** - App users
-- **Address** - Shipping addresses
-- **Design** - Photo editor saves
-- **Template** - Overlay templates
-- **ProductCatalogItem** - Available products
-- **ProductVariant** - Product sizes/options
-- **Order** - Customer orders
-- **Payment** - Stripe payments
-- **OrderEvent** - Order status timeline
-
-## Background Jobs
-
-The worker processes:
-- **Image rendering** - Apply filters and overlays
-- **Calendar generation** - Create multi-photo calendars
-- **Provider order submission** - Send to Printify
-- **Status sync** - Poll provider for updates
-- **Email notifications** - Order confirmations
-
-## Storage
-
-Images are stored in MinIO (S3-compatible) with three versions:
-- **Original** - User upload
-- **Preview** - Thumbnail for UI
-- **Print-ready** - High-res processed file
-
-## Product Types
-
-- **Photo Prints** - 4x6, 5x7, 8x10
-- **Posters** - 12x18, 16x20, 24x36
-- **Canvas** - Gallery wraps
-- **Calendar** - 12-month wall calendar
-
-## Environment Variables Reference
-
-See `.env.example` for all required variables.
-
-Critical variables:
-- `DATABASE_URL` - PostgreSQL connection
-- `REDIS_URL` - Redis connection
-- `JWT_ACCESS_SECRET` - JWT signing key
-- `STRIPE_SECRET_KEY` - Stripe API key
-- `STRIPE_WEBHOOK_SECRET` - Webhook signature verification
-- `PRINTIFY_API_TOKEN` - Printify API access
-
-## Troubleshooting
-
-### Database Connection Failed
-
-```bash
-docker-compose ps  # Check if PostgreSQL is running
-docker-compose logs db  # Check database logs
-```
-
-### Migrations Failed
-
-```bash
-docker-compose down
-docker volume rm photoprinter_postgres-data
-docker-compose up -d db
-npm run prisma:migrate
-```
-
-### MinIO Access Denied
-
-1. Open MinIO Console: http://localhost:9001
-2. Login: minioadmin / minioadmin123
-3. Create bucket: `snapprint`
-4. Set policy to public read
-
-### Expo Build Issues
-
-```bash
-cd apps/mobile
-rm -rf node_modules
-npm install
-npx expo start -c
-```
-
-## Production Deployment
-
-### Build
-
-```bash
-npm run build
-```
-
-### Deploy with Docker
-
-```bash
-docker-compose -f docker-compose.prod.yml up -d
-```
-
-### Environment
-
-Update `.env` with production values:
-- Use strong JWT secrets
-- Use production Stripe keys
-- Configure production database
-- Set up S3 or production MinIO
-- Configure domain and HTTPS
-
-## Security Checklist
-
-- [ ] Change default JWT secrets
-- [ ] Use strong database password
-- [ ] Enable HTTPS in production
-- [ ] Configure CORS properly
-- [ ] Set up rate limiting
-- [ ] Enable Stripe webhook signature verification
-- [ ] Secure MinIO with strong credentials
-- [ ] Use environment-specific Stripe keys
-- [ ] Validate all user inputs
-- [ ] Sanitize uploaded images
-
-## License
-
-Proprietary - All rights reserved
-
-## Support
-
-For issues and questions, contact support@snapprint.com
+- Emails (order confirmation, shipped).
+- HEIC photos straight from an iPhone camera roll are refused; the app asks the phone for JPEG.
+- Refunds are made in the Stripe dashboard; the app follows them through the webhook.
