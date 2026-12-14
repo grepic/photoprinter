@@ -14,18 +14,31 @@ export const loginSchema = z.object({
 
 // Address schemas
 export const addressSchema = z.object({
-  recipientName: z.string().min(1).max(100),
-  line1: z.string().min(1).max(200),
-  line2: z.string().max(200).optional(),
-  city: z.string().min(1).max(100),
-  state: z.string().min(1).max(100),
-  zip: z.string().min(1).max(20),
-  country: z.string().length(2), // ISO country code
-  phone: z.string().min(1).max(20),
+  recipientName: z.string().trim().min(1).max(100),
+  line1: z.string().trim().min(1).max(200),
+  line2: z.string().trim().max(200).optional(),
+  city: z.string().trim().min(1).max(100),
+  // Region / state code (e.g. "CA" in the US). Optional for countries without regions.
+  state: z.string().trim().max(100).default(''),
+  zip: z.string().trim().min(1).max(20),
+  country: z
+    .string()
+    .trim()
+    .length(2)
+    .transform((c) => c.toUpperCase()), // ISO 3166-1 alpha-2
+  phone: z.string().trim().min(3).max(30),
   isDefault: z.boolean().default(false),
 });
 
-// Editor schemas
+export const updateAddressSchema = addressSchema.partial().strict();
+
+export const updateProfileSchema = z
+  .object({
+    name: z.string().trim().min(1).max(100).optional(),
+  })
+  .strict();
+
+// Editor schemas (coordinates are normalised 0..1, see types.ts)
 export const editorFilterSchema = z.object({
   brightness: z.number().min(-100).max(100).default(0),
   contrast: z.number().min(-100).max(100).default(0),
@@ -35,85 +48,115 @@ export const editorFilterSchema = z.object({
   blur: z.number().min(0).max(100).default(0),
 });
 
+const unit = z.number().min(0).max(1);
+const angle = z.number().min(-360).max(360);
+
 export const editorOverlaySchema = z.object({
-  templateId: z.string(),
-  opacity: z.number().min(0).max(1),
-  x: z.number(),
-  y: z.number(),
-  scale: z.number().min(0.1).max(5),
-  rotation: z.number().min(0).max(360),
+  templateId: z.string().min(1).max(100),
+  opacity: unit.default(1),
+  x: unit.default(0.5),
+  y: unit.default(0.5),
+  scale: z.number().min(0.1).max(5).default(1),
+  rotation: angle.default(0),
 });
 
 export const editorStickerSchema = z.object({
-  id: z.string(),
-  assetKey: z.string(),
-  x: z.number(),
-  y: z.number(),
-  scale: z.number().min(0.1).max(5),
-  rotation: z.number().min(0).max(360),
+  id: z.string().min(1).max(100),
+  templateId: z.string().min(1).max(100),
+  x: unit,
+  y: unit,
+  scale: z.number().min(0.02).max(1),
+  rotation: angle.default(0),
 });
 
 export const editorTextSchema = z.object({
-  id: z.string(),
-  text: z.string().max(500),
-  x: z.number(),
-  y: z.number(),
-  fontSize: z.number().min(8).max(200),
-  fontFamily: z.string(),
+  id: z.string().min(1).max(100),
+  text: z.string().min(1).max(200),
+  x: unit,
+  y: unit,
+  fontSize: z.number().min(1).max(30),
+  fontFamily: z.enum(['sans', 'serif', 'mono', 'script']).default('sans'),
   color: z.string().regex(/^#[0-9A-Fa-f]{6}$/),
-  rotation: z.number().min(0).max(360),
-  shadow: z.boolean(),
+  rotation: angle.default(0),
+  shadow: z.boolean().default(false),
 });
 
-export const editorCropSchema = z.object({
-  x: z.number().min(0),
-  y: z.number().min(0),
-  width: z.number().min(1),
-  height: z.number().min(1),
-  aspectRatio: z.string().optional(),
-});
+export const editorCropSchema = z
+  .object({
+    x: unit,
+    y: unit,
+    width: z.number().gt(0).max(1),
+    height: z.number().gt(0).max(1),
+  })
+  .refine((c) => c.x + c.width <= 1.0001 && c.y + c.height <= 1.0001, {
+    message: 'Crop rectangle must be inside the image',
+  });
 
 export const editorStateSchema = z.object({
-  sourceImageKey: z.string(),
+  sourceImageKey: z.string().min(1).max(300),
   filters: editorFilterSchema,
-  preset: z.enum(['none', 'vintage', 'bw', 'cinematic', 'warm', 'cool']),
-  overlays: z.array(editorOverlaySchema),
-  stickers: z.array(editorStickerSchema),
-  texts: z.array(editorTextSchema),
+  preset: z.enum(['none', 'vintage', 'bw', 'cinematic', 'warm', 'cool']).default('none'),
+  overlays: z.array(editorOverlaySchema).max(3).default([]),
+  stickers: z.array(editorStickerSchema).max(30).default([]),
+  texts: z.array(editorTextSchema).max(10).default([]),
+  aspectRatio: z.enum(['original', '4:6', '5:7', '8:10', '1:1']).optional(),
   crop: editorCropSchema.optional(),
-  rotation: z.number().min(0).max(270).multipleOf(90),
+  rotation: z.union([z.literal(0), z.literal(90), z.literal(180), z.literal(270)]).default(0),
 });
 
 export const createDesignSchema = z.object({
   editorState: editorStateSchema,
-  sourceImageKey: z.string(),
+});
+
+export const updateDesignSchema = z.object({
+  editorState: editorStateSchema,
+});
+
+export const designPreviewSchema = z.object({
+  editorState: editorStateSchema,
+  productVariantId: z.string().max(100).optional(),
 });
 
 // Order schemas
 export const shippingEstimateSchema = z.object({
-  addressId: z.string(),
-  items: z.array(
-    z.object({
-      productVariantId: z.string(),
-      quantity: z.number().min(1).max(100),
-    })
-  ),
+  addressId: z.string().min(1),
+  items: z
+    .array(
+      z.object({
+        productVariantId: z.string().min(1),
+        quantity: z.number().int().min(1).max(100),
+      })
+    )
+    .min(1)
+    .max(20),
+});
+
+export const quoteSchema = z.object({
+  productVariantId: z.string().min(1),
+  quantity: z.number().int().min(1).max(100),
+  addressId: z.string().min(1),
 });
 
 export const calendarDataSchema = z.object({
-  startMonth: z.number().min(1).max(12),
-  startYear: z.number().min(2024).max(2100),
-  photos: z.array(z.string()).length(12),
-  theme: z.string().optional(),
-  captions: z.array(z.string()).length(12).optional(),
+  startMonth: z.number().int().min(1).max(12),
+  startYear: z.number().int().min(2024).max(2100),
+  photos: z.array(z.string().min(1).max(300)).min(1).max(12),
+  theme: z.enum(['modern', 'classic', 'minimalist', 'colorful']).default('modern'),
+  captions: z.array(z.string().max(80)).max(12).optional(),
+  coverTitle: z.string().max(60).optional(),
+  locale: z.enum(['en', 'cs']).default('en'),
 });
 
 export const createPaymentIntentSchema = z.object({
-  designId: z.string(),
-  productVariantId: z.string(),
-  quantity: z.number().min(1).max(100),
-  addressId: z.string(),
+  designId: z.string().min(1),
+  productVariantId: z.string().min(1),
+  quantity: z.number().int().min(1).max(100),
+  addressId: z.string().min(1),
   calendarData: calendarDataSchema.optional(),
+});
+
+export const mockConfirmSchema = z.object({
+  orderId: z.string().min(1),
 });
 
 // Template schemas
@@ -128,6 +171,7 @@ export const createTemplateSchema = z.object({
     'wedding',
     'graduation',
     'general',
+    'sticker',
   ]),
   overlayAssetKey: z.string(),
   thumbnailKey: z.string(),

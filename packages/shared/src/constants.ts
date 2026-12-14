@@ -67,14 +67,16 @@ export const EDITOR_PRESETS = {
   },
 };
 
+/** width / height of the portrait orientation */
 export const ASPECT_RATIOS = {
   '4:6': 4 / 6,
   '5:7': 5 / 7,
   '8:10': 8 / 10,
   '1:1': 1,
-  '16:9': 16 / 9,
-  '4:3': 4 / 3,
 };
+
+/** Print resolution used for print-ready files. */
+export const PRINT_DPI = 300;
 
 export const PRODUCT_SIZES = {
   print: ['4x6', '5x7', '8x10'],
@@ -94,11 +96,14 @@ export const TEMPLATE_CATEGORIES = [
   'general',
 ] as const;
 
+export const STICKER_CATEGORY = 'sticker';
+
 export const ORDER_STATUS_LABELS: Record<string, string> = {
   pending_payment: 'Pending Payment',
   payment_processing: 'Processing Payment',
   payment_failed: 'Payment Failed',
   paid: 'Paid',
+  rendering: 'Preparing Print Files',
   submitted_to_provider: 'Order Submitted',
   provider_processing: 'Processing',
   in_production: 'In Production',
@@ -106,16 +111,25 @@ export const ORDER_STATUS_LABELS: Record<string, string> = {
   delivered: 'Delivered',
   cancelled: 'Cancelled',
   refunded: 'Refunded',
+  fulfillment_failed: 'Needs Attention',
 };
+
+/** Statuses after which nothing changes any more. */
+export const FINAL_ORDER_STATUSES = [
+  'delivered',
+  'cancelled',
+  'refunded',
+  'payment_failed',
+] as const;
 
 export const CURRENCY = 'usd';
 export const DEFAULT_COUNTRY = 'US';
 
 export const IMAGE_UPLOAD_LIMITS = {
-  maxSizeMB: 20,
-  allowedFormats: ['image/jpeg', 'image/png', 'image/webp'],
-  minWidth: 800,
-  minHeight: 800,
+  maxSizeMB: 25,
+  allowedFormats: ['image/jpeg', 'image/png', 'image/webp', 'image/heic', 'image/heif'],
+  minWidth: 600,
+  minHeight: 600,
   maxWidth: 10000,
   maxHeight: 10000,
 };

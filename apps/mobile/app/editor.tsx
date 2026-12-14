@@ -1,262 +1,176 @@
-import { useState } from 'react';
-import {
-  View,
-  Text,
-  Image,
-  TouchableOpacity,
-  StyleSheet,
-  ScrollView,
-  Slider,
-} from 'react-native';
+import type { CreateDesignRequest } from '@snapprint/shared';
 import { useRouter } from 'expo-router';
-import { useEditorStore } from '../src/store/editor';
-import { EDITOR_PRESETS } from '@snapprint/shared';
+import { ReactElement, useState } from 'react';
+import {
+  ActivityIndicator,
+  Alert,
+  Image,
+  KeyboardAvoidingView,
+  Platform,
+  Pressable,
+  ScrollView,
+  StyleSheet,
+  View,
+} from 'react-native';
+import { useSafeAreaInsets } from 'react-native-safe-area-context';
+import { AppText } from '../src/components/AppText';
+import { Button } from '../src/components/Button';
+import { AdjustPanel } from '../src/components/editor/AdjustPanel';
+import { CropPanel } from '../src/components/editor/CropPanel';
+import { FramesPanel } from '../src/components/editor/FramesPanel';
+import { PresetsPanel } from '../src/components/editor/PresetsPanel';
+import { StickersPanel } from '../src/components/editor/StickersPanel';
+import { TextPanel } from '../src/components/editor/TextPanel';
+import { EmptyView } from '../src/components/StateViews';
+import { useDesignPreview } from '../src/hooks/useDesignPreview';
+import api, { errorMessage } from '../src/services/api';
+import { editorStateKey, sanitizeEditorState, useEditorStore } from '../src/store/editor';
+import { useTheme } from '../src/theme';
+import type { CreatedDesign } from '../src/types';
+
+type Tab = 'presets' | 'adjust' | 'frames' | 'stickers' | 'text' | 'crop';
+
+const TABS: { key: Tab; label: string; panel: () => ReactElement }[] = [
+  { key: 'presets', label: 'Presets', panel: () => <PresetsPanel /> },
+  { key: 'adjust', label: 'Adjust', panel: () => <AdjustPanel /> },
+  { key: 'frames', label: 'Frames', panel: () => <FramesPanel /> },
+  { key: 'stickers', label: 'Stickers', panel: () => <StickersPanel /> },
+  { key: 'text', label: 'Text', panel: () => <TextPanel /> },
+  { key: 'crop', label: 'Crop', panel: () => <CropPanel /> },
+];
 
 export default function EditorScreen() {
   const router = useRouter();
-  const { editorState, updateFilters, applyPreset } = useEditorStore();
-  const [activeTab, setActiveTab] = useState<'filters' | 'presets'>('presets');
+  const { colors } = useTheme();
+  const insets = useSafeAreaInsets();
+  const hasState = useEditorStore((state) => state.editorState !== null);
+  const markSaved = useEditorStore((state) => state.markSaved);
+  const preview = useDesignPreview();
+  const [tab, setTab] = useState<Tab>('presets');
+  const [saving, setSaving] = useState(false);
 
-  if (!editorState) {
-    return null;
-  }
-
-  const handleNext = () => {
-    router.push('/products');
-  };
-
-  return (
-    <View style={styles.container}>
-      <View style={styles.imageContainer}>
-        <Image
-          source={{ uri: editorState.sourceImageKey }}
-          style={styles.image}
-          resizeMode="contain"
+  if (!hasState) {
+    return (
+      <View style={[styles.flex, { backgroundColor: colors.background }]}>
+        <EmptyView
+          icon="image-outline"
+          title="No photo selected"
+          message="Take or choose a photo to start editing."
+          actionTitle="Go to home"
+          onAction={() => router.replace('/home')}
         />
       </View>
+    );
+  }
 
-      <View style={styles.controls}>
-        <View style={styles.tabs}>
-          <TouchableOpacity
-            style={[styles.tab, activeTab === 'presets' && styles.tabActive]}
-            onPress={() => setActiveTab('presets')}
-          >
-            <Text style={[styles.tabText, activeTab === 'presets' && styles.tabTextActive]}>
-              Presets
-            </Text>
-          </TouchableOpacity>
-          <TouchableOpacity
-            style={[styles.tab, activeTab === 'filters' && styles.tabActive]}
-            onPress={() => setActiveTab('filters')}
-          >
-            <Text style={[styles.tabText, activeTab === 'filters' && styles.tabTextActive]}>
-              Filters
-            </Text>
-          </TouchableOpacity>
-        </View>
+  const saveAndContinue = async () => {
+    const { editorState, designId, savedKey } = useEditorStore.getState();
+    if (!editorState) return;
+    const key = editorStateKey(editorState);
+    setSaving(true);
+    try {
+      // An unchanged design is reused; any change creates a new design.
+      if (!designId || savedKey !== key) {
+        const body: CreateDesignRequest = { editorState: sanitizeEditorState(editorState) };
+        const response = await api.post<CreatedDesign>('/designs', body);
+        markSaved(response.data.id, key);
+      }
+      router.push('/products');
+    } catch (error) {
+      Alert.alert('Could not save your design', errorMessage(error));
+    } finally {
+      setSaving(false);
+    }
+  };
 
-        <ScrollView style={styles.content}>
-          {activeTab === 'presets' && (
-            <View style={styles.presets}>
-              {Object.keys(EDITOR_PRESETS).map((presetKey) => (
-                <TouchableOpacity
-                  key={presetKey}
-                  style={[
-                    styles.presetButton,
-                    editorState.preset === presetKey && styles.presetButtonActive,
-                  ]}
-                  onPress={() => applyPreset(presetKey as any)}
-                >
-                  <Text
-                    style={[
-                      styles.presetButtonText,
-                      editorState.preset === presetKey && styles.presetButtonTextActive,
-                    ]}
-                  >
-                    {presetKey.toUpperCase()}
-                  </Text>
-                </TouchableOpacity>
-              ))}
-            </View>
-          )}
+  const activeTab = TABS.find((item) => item.key === tab) ?? TABS[0];
 
-          {activeTab === 'filters' && (
-            <View style={styles.filters}>
-              <FilterSlider
-                label="Brightness"
-                value={editorState.filters.brightness}
-                onChange={(value) => updateFilters({ brightness: value })}
-              />
-              <FilterSlider
-                label="Contrast"
-                value={editorState.filters.contrast}
-                onChange={(value) => updateFilters({ contrast: value })}
-              />
-              <FilterSlider
-                label="Saturation"
-                value={editorState.filters.saturation}
-                onChange={(value) => updateFilters({ saturation: value })}
-              />
-              <FilterSlider
-                label="Warmth"
-                value={editorState.filters.warmth}
-                onChange={(value) => updateFilters({ warmth: value })}
-              />
-              <FilterSlider
-                label="Vignette"
-                value={editorState.filters.vignette}
-                min={0}
-                max={100}
-                onChange={(value) => updateFilters({ vignette: value })}
-              />
-              <FilterSlider
-                label="Blur"
-                value={editorState.filters.blur}
-                min={0}
-                max={100}
-                onChange={(value) => updateFilters({ blur: value })}
-              />
-            </View>
-          )}
-        </ScrollView>
-
-        <TouchableOpacity style={styles.nextButton} onPress={handleNext}>
-          <Text style={styles.nextButtonText}>Next: Select Product</Text>
-        </TouchableOpacity>
-      </View>
-    </View>
-  );
-}
-
-function FilterSlider({
-  label,
-  value,
-  min = -100,
-  max = 100,
-  onChange,
-}: {
-  label: string;
-  value: number;
-  min?: number;
-  max?: number;
-  onChange: (value: number) => void;
-}) {
   return (
-    <View style={styles.filterSlider}>
-      <View style={styles.filterHeader}>
-        <Text style={styles.filterLabel}>{label}</Text>
-        <Text style={styles.filterValue}>{Math.round(value)}</Text>
+    <KeyboardAvoidingView
+      style={[styles.flex, { backgroundColor: colors.background }]}
+      behavior={Platform.OS === 'ios' ? 'padding' : undefined}
+      keyboardVerticalOffset={Platform.OS === 'ios' ? 90 : 0}
+    >
+      <View style={styles.previewArea}>
+        {preview.uri ? (
+          <Image source={{ uri: preview.uri }} style={styles.previewImage} resizeMode="contain" accessibilityLabel="Design preview" />
+        ) : (
+          <ActivityIndicator color="#ffffff" size="large" />
+        )}
+        {preview.loading ? (
+          <View style={styles.previewBadge}>
+            <ActivityIndicator color="#ffffff" size="small" />
+            <AppText variant="small" style={styles.previewBadgeText}>
+              Updating preview…
+            </AppText>
+          </View>
+        ) : null}
+        {preview.error ? (
+          <Pressable accessibilityRole="button" onPress={preview.retry} style={[styles.previewBadge, styles.previewError]}>
+            <AppText variant="small" style={styles.previewBadgeText} numberOfLines={2}>
+              Preview failed: {preview.error} Tap to retry.
+            </AppText>
+          </Pressable>
+        ) : null}
       </View>
-      <Slider
-        minimumValue={min}
-        maximumValue={max}
-        value={value}
-        onValueChange={onChange}
-        minimumTrackTintColor="#6366f1"
-        maximumTrackTintColor="#d1d5db"
-      />
-    </View>
+
+      <View style={[styles.controls, { backgroundColor: colors.card, borderTopColor: colors.border }]}>
+        <ScrollView
+          horizontal
+          showsHorizontalScrollIndicator={false}
+          style={[styles.tabBar, { borderBottomColor: colors.border }]}
+          contentContainerStyle={styles.tabBarContent}
+        >
+          {TABS.map((item) => {
+            const active = item.key === tab;
+            return (
+              <Pressable
+                key={item.key}
+                accessibilityRole="tab"
+                accessibilityState={{ selected: active }}
+                onPress={() => setTab(item.key)}
+                style={[styles.tab, active && { borderBottomColor: colors.primary }]}
+              >
+                <AppText variant="label" tone={active ? 'primary' : 'default'}>
+                  {item.label}
+                </AppText>
+              </Pressable>
+            );
+          })}
+        </ScrollView>
+        <ScrollView style={styles.flex} contentContainerStyle={styles.panel} keyboardShouldPersistTaps="handled">
+          {activeTab.panel()}
+        </ScrollView>
+        <View style={[styles.footer, { paddingBottom: 12 + insets.bottom, borderTopColor: colors.border }]}>
+          <Button title="Next: choose product" icon="arrow-forward" onPress={() => void saveAndContinue()} loading={saving} />
+        </View>
+      </View>
+    </KeyboardAvoidingView>
   );
 }
 
 const styles = StyleSheet.create({
-  container: {
-    flex: 1,
-    backgroundColor: '#000',
-  },
-  imageContainer: {
-    flex: 1,
+  flex: { flex: 1 },
+  previewArea: { flex: 1, backgroundColor: '#111827', alignItems: 'center', justifyContent: 'center' },
+  previewImage: { width: '100%', height: '100%' },
+  previewBadge: {
+    position: 'absolute',
+    top: 10,
+    flexDirection: 'row',
+    alignItems: 'center',
     justifyContent: 'center',
-    alignItems: 'center',
+    gap: 6,
+    paddingHorizontal: 10,
+    paddingVertical: 6,
+    borderRadius: 999,
+    backgroundColor: 'rgba(0,0,0,0.6)',
   },
-  image: {
-    width: '100%',
-    height: '100%',
-  },
-  controls: {
-    backgroundColor: '#fff',
-    borderTopLeftRadius: 20,
-    borderTopRightRadius: 20,
-    height: '50%',
-  },
-  tabs: {
-    flexDirection: 'row',
-    borderBottomWidth: 1,
-    borderBottomColor: '#e5e7eb',
-  },
-  tab: {
-    flex: 1,
-    padding: 15,
-    alignItems: 'center',
-  },
-  tabActive: {
-    borderBottomWidth: 2,
-    borderBottomColor: '#6366f1',
-  },
-  tabText: {
-    fontSize: 14,
-    color: '#6b7280',
-  },
-  tabTextActive: {
-    color: '#6366f1',
-    fontWeight: '600',
-  },
-  content: {
-    flex: 1,
-    padding: 20,
-  },
-  presets: {
-    flexDirection: 'row',
-    flexWrap: 'wrap',
-    gap: 10,
-  },
-  presetButton: {
-    paddingHorizontal: 20,
-    paddingVertical: 10,
-    borderRadius: 20,
-    backgroundColor: '#f3f4f6',
-    marginRight: 10,
-    marginBottom: 10,
-  },
-  presetButtonActive: {
-    backgroundColor: '#6366f1',
-  },
-  presetButtonText: {
-    fontSize: 12,
-    fontWeight: '600',
-    color: '#374151',
-  },
-  presetButtonTextActive: {
-    color: '#fff',
-  },
-  filters: {},
-  filterSlider: {
-    marginBottom: 20,
-  },
-  filterHeader: {
-    flexDirection: 'row',
-    justifyContent: 'space-between',
-    marginBottom: 5,
-  },
-  filterLabel: {
-    fontSize: 14,
-    color: '#374151',
-  },
-  filterValue: {
-    fontSize: 14,
-    fontWeight: '600',
-    color: '#6366f1',
-  },
-  nextButton: {
-    backgroundColor: '#6366f1',
-    padding: 15,
-    margin: 20,
-    borderRadius: 8,
-    alignItems: 'center',
-  },
-  nextButtonText: {
-    color: '#fff',
-    fontSize: 16,
-    fontWeight: 'bold',
-  },
+  previewError: { left: 10, right: 10, backgroundColor: 'rgba(185,28,28,0.85)', borderRadius: 12 },
+  previewBadgeText: { color: '#ffffff' },
+  controls: { flex: 1.25, borderTopWidth: StyleSheet.hairlineWidth },
+  tabBar: { flexGrow: 0, borderBottomWidth: StyleSheet.hairlineWidth },
+  tabBarContent: { paddingHorizontal: 8 },
+  tab: { paddingHorizontal: 14, paddingVertical: 12, borderBottomWidth: 2, borderBottomColor: 'transparent' },
+  panel: { padding: 16, gap: 12 },
+  footer: { paddingHorizontal: 16, paddingTop: 10, borderTopWidth: StyleSheet.hairlineWidth },
 });

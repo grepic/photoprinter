@@ -1,39 +1,103 @@
-import { useEffect } from 'react';
-import { Stack } from 'expo-router';
 import { StripeProvider } from '@stripe/stripe-react-native';
-import { STRIPE_PUBLISHABLE_KEY } from '../src/config/api';
+import { Stack, useRootNavigationState, useRouter, useSegments } from 'expo-router';
+import { StatusBar } from 'expo-status-bar';
+import { useEffect } from 'react';
+import { ErrorView, LoadingView } from '../src/components/StateViews';
+import { APP_SCHEME } from '../src/config/env';
 import { useAuthStore } from '../src/store/auth';
+import { useConfigStore } from '../src/store/config';
+import { useSettingsStore } from '../src/store/settings';
+import { useTheme } from '../src/theme';
 
-export default function RootLayout() {
-  const loadUser = useAuthStore((state) => state.loadUser);
+const PUBLIC_ROUTES = new Set(['login', 'signup']);
+
+/** Sends the user to the sign-in screen when the session ends (logout or expired refresh token). */
+function useSessionGuard(): void {
+  const router = useRouter();
+  const segments = useSegments();
+  const navigationState = useRootNavigationState();
+  const isAuthenticated = useAuthStore((state) => state.isAuthenticated);
+  const isLoading = useAuthStore((state) => state.isLoading);
+  const firstSegment: string | undefined = segments[0];
 
   useEffect(() => {
-    loadUser();
-  }, []);
+    if (!navigationState?.key || isLoading || isAuthenticated) return;
+    // index redirects by itself; public screens need no session.
+    if (firstSegment === undefined || PUBLIC_ROUTES.has(firstSegment)) return;
+    // Drop the signed-in screens so "back" cannot return to them.
+    if (router.canDismiss()) router.dismissAll();
+    router.replace('/login');
+  }, [navigationState?.key, isLoading, isAuthenticated, firstSegment, router]);
+}
 
+function AppStack() {
+  const { colors, dark } = useTheme();
+  useSessionGuard();
   return (
-    <StripeProvider publishableKey={STRIPE_PUBLISHABLE_KEY}>
+    <>
+      <StatusBar style={dark ? 'light' : 'dark'} />
       <Stack
         screenOptions={{
-          headerStyle: {
-            backgroundColor: '#6366f1',
-          },
-          headerTintColor: '#fff',
-          headerTitleStyle: {
-            fontWeight: 'bold',
-          },
+          headerStyle: { backgroundColor: colors.card },
+          headerTintColor: colors.primary,
+          headerTitleStyle: { color: colors.text, fontWeight: '700' },
+          contentStyle: { backgroundColor: colors.background },
         }}
       >
         <Stack.Screen name="index" options={{ headerShown: false }} />
-        <Stack.Screen name="login" options={{ title: 'Login' }} />
-        <Stack.Screen name="signup" options={{ title: 'Sign Up' }} />
+        <Stack.Screen name="login" options={{ title: 'Sign in' }} />
+        <Stack.Screen name="signup" options={{ title: 'Create account' }} />
         <Stack.Screen name="home" options={{ title: 'SnapPrint Pro' }} />
-        <Stack.Screen name="editor" options={{ title: 'Photo Editor' }} />
-        <Stack.Screen name="products" options={{ title: 'Select Product' }} />
+        <Stack.Screen name="editor" options={{ title: 'Edit photo' }} />
+        <Stack.Screen name="calendar" options={{ title: 'Photo calendar' }} />
+        <Stack.Screen name="products" options={{ title: 'Choose a product' }} />
         <Stack.Screen name="checkout" options={{ title: 'Checkout' }} />
-        <Stack.Screen name="orders" options={{ title: 'My Orders' }} />
-        <Stack.Screen name="order/[id]" options={{ title: 'Order Details' }} />
+        <Stack.Screen name="addresses" options={{ title: 'Addresses' }} />
+        <Stack.Screen name="orders" options={{ title: 'My orders' }} />
+        <Stack.Screen name="order/[id]" options={{ title: 'Order details' }} />
+        <Stack.Screen name="settings" options={{ title: 'Settings' }} />
       </Stack>
-    </StripeProvider>
+    </>
   );
+}
+
+export default function RootLayout() {
+  const settingsLoaded = useSettingsStore((state) => state.loaded);
+  const loadSettings = useSettingsStore((state) => state.load);
+  const configStatus = useConfigStore((state) => state.status);
+  const configError = useConfigStore((state) => state.error);
+  const config = useConfigStore((state) => state.config);
+  const loadConfig = useConfigStore((state) => state.load);
+  const loadUser = useAuthStore((state) => state.loadUser);
+
+  useEffect(() => {
+    void loadSettings();
+    void loadConfig();
+    void loadUser();
+  }, [loadSettings, loadConfig, loadUser]);
+
+  if (!settingsLoaded) {
+    return null;
+  }
+  if (configStatus === 'error') {
+    return (
+      <ErrorView
+        message={`Cannot connect to SnapPrint. ${configError ?? ''}`.trim()}
+        onRetry={() => void loadConfig()}
+      />
+    );
+  }
+  if (configStatus !== 'ready' || !config) {
+    return <LoadingView />;
+  }
+
+  // The Stripe SDK is only initialised when the server takes real payments.
+  if (config.paymentMode === 'stripe' && config.stripePublishableKey) {
+    return (
+      <StripeProvider publishableKey={config.stripePublishableKey} urlScheme={APP_SCHEME}>
+        <AppStack />
+      </StripeProvider>
+    );
+  }
+  return <AppStack />;
 }

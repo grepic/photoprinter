@@ -1,202 +1,189 @@
+import { Ionicons } from '@expo/vector-icons';
+import { Stack, useRouter } from 'expo-router';
 import { useState } from 'react';
-import {
-  View,
-  Text,
-  TouchableOpacity,
-  StyleSheet,
-  Alert,
-  ScrollView,
-} from 'react-native';
-import { useRouter } from 'expo-router';
-import * as ImagePicker from 'expo-image-picker';
+import { ActivityIndicator, Alert, FlatList, Image, Pressable, StyleSheet, View } from 'react-native';
+import { AppText } from '../src/components/AppText';
+import { Button } from '../src/components/Button';
+import { Card } from '../src/components/Card';
+import { OrderRow } from '../src/components/OrderRow';
+import { Screen } from '../src/components/Screen';
+import { EmptyView, ErrorView } from '../src/components/StateViews';
+import { useRemoteData } from '../src/hooks/useRemoteData';
+import api, { errorMessage } from '../src/services/api';
+import { pickFromLibrary, takePhoto } from '../src/services/media';
+import { LocalImage, uploadImage } from '../src/services/upload';
 import { useAuthStore } from '../src/store/auth';
 import { useEditorStore } from '../src/store/editor';
-import { EditorState } from '@snapprint/shared';
+import { useTheme } from '../src/theme';
+import type { DesignSummary, OrderSummary } from '../src/types';
+import { formatDate } from '../src/utils/format';
 
 export default function HomeScreen() {
   const router = useRouter();
+  const { colors } = useTheme();
   const user = useAuthStore((state) => state.user);
-  const logout = useAuthStore((state) => state.logout);
-  const setEditorState = useEditorStore((state) => state.setEditorState);
+  const startNew = useEditorStore((state) => state.startNew);
+  const openDesign = useEditorStore((state) => state.openDesign);
+  const [uploading, setUploading] = useState(false);
 
-  const pickImage = async () => {
-    const { status } = await ImagePicker.requestMediaLibraryPermissionsAsync();
+  const designs = useRemoteData(
+    async () => (await api.get<DesignSummary[]>('/designs')).data,
+    [],
+    { refetchOnFocus: true }
+  );
+  const orders = useRemoteData(
+    async () => (await api.get<OrderSummary[]>('/orders')).data,
+    [],
+    { refetchOnFocus: true }
+  );
 
-    if (status !== 'granted') {
-      Alert.alert('Permission needed', 'Please grant photo library access');
-      return;
-    }
-
-    const result = await ImagePicker.launchImageLibraryAsync({
-      mediaTypes: ImagePicker.MediaTypeOptions.Images,
-      allowsEditing: false,
-      quality: 1,
-    });
-
-    if (!result.canceled) {
-      // Initialize editor state
-      const initialState: EditorState = {
-        sourceImageKey: result.assets[0].uri,
-        filters: {
-          brightness: 0,
-          contrast: 0,
-          saturation: 0,
-          warmth: 0,
-          vignette: 0,
-          blur: 0,
-        },
-        preset: 'none',
-        overlays: [],
-        stickers: [],
-        texts: [],
-        rotation: 0,
-      };
-
-      setEditorState(initialState);
+  const startWith = async (getImage: () => Promise<LocalImage | null>) => {
+    try {
+      const image = await getImage();
+      if (!image) return;
+      setUploading(true);
+      const uploaded = await uploadImage(image);
+      startNew(uploaded.originalKey, image.uri);
       router.push('/editor');
+    } catch (error) {
+      Alert.alert('Could not use this photo', errorMessage(error));
+    } finally {
+      setUploading(false);
     }
   };
 
-  const takePhoto = async () => {
-    const { status } = await ImagePicker.requestCameraPermissionsAsync();
+  const fromLibrary = async () => (await pickFromLibrary({ limit: 1 }))[0] ?? null;
 
-    if (status !== 'granted') {
-      Alert.alert('Permission needed', 'Please grant camera access');
-      return;
-    }
-
-    const result = await ImagePicker.launchCameraAsync({
-      allowsEditing: false,
-      quality: 1,
-    });
-
-    if (!result.canceled) {
-      const initialState: EditorState = {
-        sourceImageKey: result.assets[0].uri,
-        filters: {
-          brightness: 0,
-          contrast: 0,
-          saturation: 0,
-          warmth: 0,
-          vignette: 0,
-          blur: 0,
-        },
-        preset: 'none',
-        overlays: [],
-        stickers: [],
-        texts: [],
-        rotation: 0,
-      };
-
-      setEditorState(initialState);
-      router.push('/editor');
-    }
+  const reopen = (design: DesignSummary) => {
+    openDesign(design);
+    router.push('/editor');
   };
 
-  const handleLogout = async () => {
-    await logout();
-    router.replace('/login');
+  const refreshAll = () => {
+    void designs.refresh();
+    void orders.refresh();
   };
+
+  const recentOrders = (orders.data ?? []).slice(0, 3);
 
   return (
-    <ScrollView style={styles.container}>
-      <View style={styles.header}>
-        <Text style={styles.welcome}>Welcome, {user?.name}!</Text>
-        <TouchableOpacity onPress={handleLogout}>
-          <Text style={styles.logoutButton}>Logout</Text>
-        </TouchableOpacity>
-      </View>
+    <>
+      <Stack.Screen
+        options={{
+          headerRight: () => (
+            <Pressable
+              accessibilityRole="button"
+              accessibilityLabel="Settings"
+              hitSlop={12}
+              onPress={() => router.push('/settings')}
+            >
+              <Ionicons name="settings-outline" size={24} color={colors.primary} />
+            </Pressable>
+          ),
+        }}
+      />
+      <Screen refreshing={designs.refreshing || orders.refreshing} onRefresh={refreshAll}>
+        <AppText variant="title">{user?.name ? `Hi, ${user.name.split(' ')[0]}!` : 'Hi!'}</AppText>
 
-      <View style={styles.createSection}>
-        <Text style={styles.sectionTitle}>Create New</Text>
+        <Card style={styles.section}>
+          <AppText variant="heading">Create a new print</AppText>
+          <AppText variant="muted">Take a photo or pick one, then add filters, frames, stickers and text.</AppText>
+          {uploading ? (
+            <View style={styles.uploading}>
+              <ActivityIndicator color={colors.primary} />
+              <AppText variant="muted">Uploading your photo…</AppText>
+            </View>
+          ) : (
+            <View style={styles.actions}>
+              <Button title="Take photo" icon="camera-outline" onPress={() => void startWith(takePhoto)} />
+              <Button
+                title="Choose from library"
+                icon="images-outline"
+                variant="secondary"
+                onPress={() => void startWith(fromLibrary)}
+              />
+            </View>
+          )}
+        </Card>
 
-        <TouchableOpacity style={styles.actionButton} onPress={takePhoto}>
-          <Text style={styles.actionButtonIcon}>📷</Text>
-          <Text style={styles.actionButtonText}>Take Photo</Text>
-        </TouchableOpacity>
+        <Card onPress={() => router.push('/calendar')} style={styles.calendarCard}>
+          <Ionicons name="calendar-outline" size={28} color={colors.primary} />
+          <View style={styles.flex}>
+            <AppText variant="heading">Make a calendar</AppText>
+            <AppText variant="muted">12 months, your photos, printed and shipped.</AppText>
+          </View>
+          <Ionicons name="chevron-forward" size={20} color={colors.mutedText} />
+        </Card>
 
-        <TouchableOpacity style={styles.actionButton} onPress={pickImage}>
-          <Text style={styles.actionButtonIcon}>🖼️</Text>
-          <Text style={styles.actionButtonText}>Choose from Library</Text>
-        </TouchableOpacity>
-      </View>
+        <View style={styles.section}>
+          <AppText variant="heading">My designs</AppText>
+          {designs.loading ? (
+            <ActivityIndicator color={colors.primary} />
+          ) : designs.error ? (
+            <ErrorView inline message={designs.error} onRetry={() => void designs.reload()} />
+          ) : (designs.data ?? []).length === 0 ? (
+            <AppText variant="muted">Your saved designs will appear here.</AppText>
+          ) : (
+            <FlatList
+              horizontal
+              data={designs.data}
+              keyExtractor={(item) => item.id}
+              showsHorizontalScrollIndicator={false}
+              contentContainerStyle={styles.designList}
+              renderItem={({ item }) => (
+                <Pressable
+                  accessibilityRole="button"
+                  accessibilityLabel={`Open design from ${formatDate(item.createdAt)}`}
+                  onPress={() => reopen(item)}
+                  style={styles.designItem}
+                >
+                  {item.previewUrl ? (
+                    <Image source={{ uri: item.previewUrl }} style={[styles.designImage, { borderColor: colors.border }]} />
+                  ) : (
+                    <View style={[styles.designImage, styles.placeholder, { backgroundColor: colors.card, borderColor: colors.border }]}>
+                      <Ionicons name="image-outline" size={28} color={colors.mutedText} />
+                    </View>
+                  )}
+                  <AppText variant="small">{formatDate(item.createdAt)}</AppText>
+                </Pressable>
+              )}
+            />
+          )}
+        </View>
 
-      <View style={styles.section}>
-        <Text style={styles.sectionTitle}>Quick Actions</Text>
-
-        <TouchableOpacity
-          style={styles.secondaryButton}
-          onPress={() => router.push('/orders')}
-        >
-          <Text style={styles.secondaryButtonText}>My Orders</Text>
-        </TouchableOpacity>
-      </View>
-    </ScrollView>
+        <View style={styles.section}>
+          <View style={styles.sectionHeader}>
+            <AppText variant="heading">Recent orders</AppText>
+            {(orders.data ?? []).length > 0 ? (
+              <Button title="All orders" variant="ghost" small onPress={() => router.push('/orders')} />
+            ) : null}
+          </View>
+          {orders.loading ? (
+            <ActivityIndicator color={colors.primary} />
+          ) : orders.error ? (
+            <ErrorView inline message={orders.error} onRetry={() => void orders.reload()} />
+          ) : recentOrders.length === 0 ? (
+            <EmptyView icon="cube-outline" title="No orders yet" message="Your first print is a few taps away." />
+          ) : (
+            recentOrders.map((order) => (
+              <OrderRow key={order.id} order={order} onPress={() => router.push(`/order/${order.id}`)} />
+            ))
+          )}
+        </View>
+      </Screen>
+    </>
   );
 }
 
 const styles = StyleSheet.create({
-  container: {
-    flex: 1,
-    backgroundColor: '#f9fafb',
-  },
-  header: {
-    flexDirection: 'row',
-    justifyContent: 'space-between',
-    alignItems: 'center',
-    padding: 20,
-    backgroundColor: '#fff',
-  },
-  welcome: {
-    fontSize: 20,
-    fontWeight: 'bold',
-    color: '#1f2937',
-  },
-  logoutButton: {
-    color: '#ef4444',
-    fontSize: 14,
-  },
-  createSection: {
-    padding: 20,
-  },
-  section: {
-    padding: 20,
-  },
-  sectionTitle: {
-    fontSize: 18,
-    fontWeight: 'bold',
-    marginBottom: 15,
-    color: '#1f2937',
-  },
-  actionButton: {
-    backgroundColor: '#6366f1',
-    padding: 20,
-    borderRadius: 12,
-    marginBottom: 15,
-    flexDirection: 'row',
-    alignItems: 'center',
-  },
-  actionButtonIcon: {
-    fontSize: 24,
-    marginRight: 15,
-  },
-  actionButtonText: {
-    color: '#fff',
-    fontSize: 16,
-    fontWeight: '600',
-  },
-  secondaryButton: {
-    backgroundColor: '#fff',
-    padding: 15,
-    borderRadius: 8,
-    borderWidth: 1,
-    borderColor: '#d1d5db',
-    marginBottom: 10,
-  },
-  secondaryButtonText: {
-    color: '#374151',
-    fontSize: 16,
-    textAlign: 'center',
-    fontWeight: '500',
-  },
+  flex: { flex: 1 },
+  section: { gap: 12 },
+  sectionHeader: { flexDirection: 'row', alignItems: 'center', justifyContent: 'space-between' },
+  actions: { gap: 10 },
+  uploading: { flexDirection: 'row', alignItems: 'center', gap: 10, paddingVertical: 14 },
+  calendarCard: { flexDirection: 'row', alignItems: 'center', gap: 14 },
+  designList: { gap: 12 },
+  designItem: { gap: 4, alignItems: 'center' },
+  designImage: { width: 110, height: 110, borderRadius: 12, borderWidth: 1 },
+  placeholder: { alignItems: 'center', justifyContent: 'center' },
 });

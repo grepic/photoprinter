@@ -23,12 +23,7 @@
         "foregroundImage": "./assets/adaptive-icon.png",
         "backgroundColor": "#ffffff"
       },
-      "package": "com.snapprint.pro",
-      "permissions": [
-        "android.permission.CAMERA",
-        "android.permission.READ_EXTERNAL_STORAGE",
-        "android.permission.WRITE_EXTERNAL_STORAGE"
-      ]
+      "package": "com.snapprint.pro"
     },
     "web": {
       "favicon": "./assets/favicon.png"
@@ -36,15 +31,10 @@
     "plugins": [
       "expo-router",
       [
-        "expo-camera",
-        {
-          "cameraPermission": "Allow SnapPrint to access your camera to take photos."
-        }
-      ],
-      [
         "expo-image-picker",
         {
-          "photosPermission": "Allow SnapPrint to access your photos."
+          "photosPermission": "Allow SnapPrint to access your photos so you can print them.",
+          "cameraPermission": "Allow SnapPrint to use your camera to take photos for printing."
         }
       ]
     ],

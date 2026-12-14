@@ -1,193 +1,133 @@
-import { useEffect, useState } from 'react';
-import {
-  View,
-  Text,
-  TouchableOpacity,
-  StyleSheet,
-  ScrollView,
-  ActivityIndicator,
-  Alert,
-} from 'react-native';
-import { useRouter } from 'expo-router';
+import type { ProductType } from '@snapprint/shared';
+import { useLocalSearchParams, useRouter } from 'expo-router';
+import { useState } from 'react';
+import { StyleSheet, View } from 'react-native';
+import { AppText } from '../src/components/AppText';
+import { Button } from '../src/components/Button';
+import { Card } from '../src/components/Card';
+import { Screen } from '../src/components/Screen';
+import { EmptyView, ErrorView, LoadingView } from '../src/components/StateViews';
+import { Stepper } from '../src/components/Stepper';
+import { MAX_QUANTITY, MIN_QUANTITY } from '../src/constants';
+import { useRemoteData } from '../src/hooks/useRemoteData';
 import api from '../src/services/api';
-import { ProductCatalogItem, ProductVariant } from '@snapprint/shared';
+import { useCurrency } from '../src/store/config';
+import type { ProductItem, ProductVariantItem } from '../src/types';
+import { firstParam, formatMoney } from '../src/utils/format';
+
+const PRODUCT_TYPES: readonly ProductType[] = ['print', 'poster', 'canvas', 'calendar'];
+
+function parseType(value: string | undefined): ProductType | undefined {
+  return PRODUCT_TYPES.find((type) => type === value);
+}
 
 export default function ProductsScreen() {
   const router = useRouter();
-  const [products, setProducts] = useState<any[]>([]);
-  const [loading, setLoading] = useState(true);
-  const [selectedVariant, setSelectedVariant] = useState<string | null>(null);
+  const params = useLocalSearchParams();
+  const type = parseType(firstParam(params.type));
+  const isCalendar = firstParam(params.calendar) === '1';
+  const currency = useCurrency();
+  const [selected, setSelected] = useState<ProductVariantItem | null>(null);
+  const [quantity, setQuantity] = useState(MIN_QUANTITY);
 
-  useEffect(() => {
-    loadProducts();
-  }, []);
+  const products = useRemoteData(
+    async () => {
+      const response = await api.get<ProductItem[]>('/products', { params: type ? { type } : undefined });
+      // Calendars need calendar data, so they are only offered in the calendar flow.
+      return response.data.filter(
+        (product) => product.variants.length > 0 && (isCalendar || product.type !== 'calendar')
+      );
+    },
+    [type, isCalendar]
+  );
 
-  const loadProducts = async () => {
-    try {
-      const response = await api.get('/products');
-      setProducts(response.data);
-    } catch (error) {
-      Alert.alert('Error', 'Failed to load products');
-    } finally {
-      setLoading(false);
-    }
-  };
+  if (products.loading) {
+    return <LoadingView />;
+  }
+  if (products.error) {
+    return <ErrorView message={products.error} onRetry={() => void products.reload()} />;
+  }
 
-  const handleNext = () => {
-    if (!selectedVariant) {
-      Alert.alert('Please select a product');
-      return;
-    }
+  const goToCheckout = () => {
+    if (!selected) return;
     router.push({
       pathname: '/checkout',
-      params: { variantId: selectedVariant },
+      params: {
+        variantId: selected.id,
+        quantity: String(quantity),
+        ...(isCalendar ? { calendar: '1' } : {}),
+      },
     });
   };
 
-  if (loading) {
-    return (
-      <View style={styles.loading}>
-        <ActivityIndicator size="large" color="#6366f1" />
-      </View>
-    );
-  }
+  const list = products.data ?? [];
 
   return (
-    <View style={styles.container}>
-      <ScrollView style={styles.content}>
-        <Text style={styles.title}>Select Your Product</Text>
-
-        {products.map((product) => (
-          <View key={product.id} style={styles.productCard}>
-            <Text style={styles.productTitle}>{product.title}</Text>
-            <Text style={styles.productDescription}>{product.description}</Text>
-
+    <Screen
+      refreshing={products.refreshing}
+      onRefresh={() => void products.refresh()}
+      footer={
+        <>
+          <View style={styles.footerRow}>
+            <AppText variant="label">Quantity</AppText>
+            <Stepper
+              value={quantity}
+              min={MIN_QUANTITY}
+              max={MAX_QUANTITY}
+              onChange={setQuantity}
+              accessibilityLabel="quantity"
+            />
+          </View>
+          <Button
+            title={
+              selected
+                ? `Next · ${formatMoney(selected.priceCents * quantity, currency)} + shipping`
+                : 'Select a size'
+            }
+            onPress={goToCheckout}
+            disabled={!selected}
+          />
+        </>
+      }
+    >
+      {list.length === 0 ? (
+        <EmptyView icon="pricetags-outline" title="No products available" message="Please try again later." />
+      ) : (
+        list.map((product) => (
+          <Card key={product.id} style={styles.product}>
+            <AppText variant="heading">{product.title}</AppText>
+            {product.description ? <AppText variant="muted">{product.description}</AppText> : null}
             <View style={styles.variants}>
-              {product.variants.map((variant: any) => (
-                <TouchableOpacity
+              {product.variants.map((variant) => (
+                <Card
                   key={variant.id}
-                  style={[
-                    styles.variantButton,
-                    selectedVariant === variant.id && styles.variantButtonActive,
-                  ]}
-                  onPress={() => setSelectedVariant(variant.id)}
+                  selected={selected?.id === variant.id}
+                  onPress={() => setSelected(variant)}
+                  style={styles.variant}
                 >
-                  <Text
-                    style={[
-                      styles.variantText,
-                      selectedVariant === variant.id && styles.variantTextActive,
-                    ]}
-                  >
-                    {variant.size}
-                  </Text>
-                  <Text
-                    style={[
-                      styles.variantPrice,
-                      selectedVariant === variant.id && styles.variantPriceActive,
-                    ]}
-                  >
-                    ${(variant.priceCents / 100).toFixed(2)}
-                  </Text>
-                </TouchableOpacity>
+                  <View style={styles.flex}>
+                    <AppText variant="label">{variant.size}</AppText>
+                    {variant.title && variant.title !== variant.size ? (
+                      <AppText variant="small">{variant.title}</AppText>
+                    ) : null}
+                  </View>
+                  <AppText variant="label" tone="primary">
+                    {formatMoney(variant.priceCents, currency)}
+                  </AppText>
+                </Card>
               ))}
             </View>
-          </View>
-        ))}
-      </ScrollView>
-
-      <TouchableOpacity
-        style={[styles.nextButton, !selectedVariant && styles.nextButtonDisabled]}
-        onPress={handleNext}
-        disabled={!selectedVariant}
-      >
-        <Text style={styles.nextButtonText}>Next: Checkout</Text>
-      </TouchableOpacity>
-    </View>
+          </Card>
+        ))
+      )}
+    </Screen>
   );
 }
 
 const styles = StyleSheet.create({
-  container: {
-    flex: 1,
-    backgroundColor: '#f9fafb',
-  },
-  loading: {
-    flex: 1,
-    justifyContent: 'center',
-    alignItems: 'center',
-  },
-  content: {
-    flex: 1,
-    padding: 20,
-  },
-  title: {
-    fontSize: 24,
-    fontWeight: 'bold',
-    marginBottom: 20,
-    color: '#1f2937',
-  },
-  productCard: {
-    backgroundColor: '#fff',
-    borderRadius: 12,
-    padding: 20,
-    marginBottom: 15,
-  },
-  productTitle: {
-    fontSize: 18,
-    fontWeight: 'bold',
-    marginBottom: 5,
-    color: '#1f2937',
-  },
-  productDescription: {
-    fontSize: 14,
-    color: '#6b7280',
-    marginBottom: 15,
-  },
-  variants: {
-    gap: 10,
-  },
-  variantButton: {
-    flexDirection: 'row',
-    justifyContent: 'space-between',
-    alignItems: 'center',
-    padding: 15,
-    borderRadius: 8,
-    borderWidth: 2,
-    borderColor: '#d1d5db',
-  },
-  variantButtonActive: {
-    borderColor: '#6366f1',
-    backgroundColor: '#eef2ff',
-  },
-  variantText: {
-    fontSize: 16,
-    fontWeight: '500',
-    color: '#374151',
-  },
-  variantTextActive: {
-    color: '#6366f1',
-  },
-  variantPrice: {
-    fontSize: 16,
-    fontWeight: 'bold',
-    color: '#374151',
-  },
-  variantPriceActive: {
-    color: '#6366f1',
-  },
-  nextButton: {
-    backgroundColor: '#6366f1',
-    padding: 15,
-    margin: 20,
-    borderRadius: 8,
-    alignItems: 'center',
-  },
-  nextButtonDisabled: {
-    opacity: 0.5,
-  },
-  nextButtonText: {
-    color: '#fff',
-    fontSize: 16,
-    fontWeight: 'bold',
-  },
+  flex: { flex: 1 },
+  product: { gap: 10 },
+  variants: { gap: 8 },
+  variant: { flexDirection: 'row', alignItems: 'center', paddingVertical: 12 },
+  footerRow: { flexDirection: 'row', alignItems: 'center', justifyContent: 'space-between' },
 });

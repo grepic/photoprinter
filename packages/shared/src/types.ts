@@ -45,42 +45,51 @@ export interface EditorPreset {
   filters: EditorFilter;
 }
 
+/**
+ * Coordinates in the editor state are NORMALISED (0..1) relative to the final
+ * (rotated + cropped) image, so the mobile preview and the server renderer use
+ * the same coordinate system whatever the pixel size of the print file.
+ */
 export interface EditorOverlay {
   templateId: string;
-  opacity: number;
-  x: number;
-  y: number;
-  scale: number;
-  rotation: number;
+  opacity: number; // 0..1
+  x: number; // centre, 0..1
+  y: number; // centre, 0..1
+  scale: number; // 1 = covers the whole image
+  rotation: number; // degrees, -180..180
 }
 
 export interface EditorSticker {
   id: string;
-  assetKey: string;
-  x: number;
-  y: number;
-  scale: number;
-  rotation: number;
+  templateId: string; // template with category "sticker"
+  x: number; // centre, 0..1
+  y: number; // centre, 0..1
+  scale: number; // sticker width as a fraction of the image width (0.05..1)
+  rotation: number; // degrees
 }
+
+export type EditorFontFamily = 'sans' | 'serif' | 'mono' | 'script';
 
 export interface EditorText {
   id: string;
   text: string;
-  x: number;
-  y: number;
-  fontSize: number;
-  fontFamily: string;
-  color: string;
-  rotation: number;
+  x: number; // centre, 0..1
+  y: number; // centre, 0..1
+  fontSize: number; // percent of image height, 1..30
+  fontFamily: EditorFontFamily;
+  color: string; // #RRGGBB
+  rotation: number; // degrees
   shadow: boolean;
 }
 
+export type EditorAspectRatio = 'original' | '4:6' | '5:7' | '8:10' | '1:1';
+
+/** Crop rectangle, normalised 0..1 relative to the rotated source image. */
 export interface EditorCrop {
   x: number;
   y: number;
   width: number;
   height: number;
-  aspectRatio?: string; // e.g., "4:6", "5:7", "1:1"
 }
 
 export interface EditorState {
@@ -90,6 +99,7 @@ export interface EditorState {
   overlays: EditorOverlay[];
   stickers: EditorSticker[];
   texts: EditorText[];
+  aspectRatio?: EditorAspectRatio;
   crop?: EditorCrop;
   rotation: number; // 0, 90, 180, 270
 }
@@ -114,7 +124,8 @@ export type TemplateCategory =
   | 'birthday'
   | 'wedding'
   | 'graduation'
-  | 'general';
+  | 'general'
+  | 'sticker';
 
 export interface Template {
   id: string;
@@ -125,6 +136,12 @@ export interface Template {
   isActive: boolean;
   createdAt: Date;
   updatedAt: Date;
+}
+
+/** Template as returned by GET /templates (with signed URLs). */
+export interface TemplateWithUrls extends Template {
+  overlayUrl: string;
+  thumbnailUrl: string;
 }
 
 // Product types
@@ -143,12 +160,23 @@ export interface ProductCatalogItem {
   updatedAt: Date;
 }
 
+export interface ProviderPlaceholder {
+  position: string; // e.g. "front", or calendar pages
+  width: number; // pixels the provider expects
+  height: number;
+}
+
 export interface ProductVariantMetadata {
   width?: number;
   height?: number;
   unit?: string;
   paperType?: string;
   finish?: string;
+  /** Printify blueprint and print provider of this variant (required for real orders). */
+  blueprintId?: number;
+  printProviderId?: number;
+  /** Print areas of the variant, from the Printify catalog. */
+  placeholders?: ProviderPlaceholder[];
   [key: string]: any;
 }
 
@@ -171,13 +199,15 @@ export type OrderStatus =
   | 'payment_processing'
   | 'payment_failed'
   | 'paid'
+  | 'rendering'
   | 'submitted_to_provider'
   | 'provider_processing'
   | 'in_production'
   | 'shipped'
   | 'delivered'
   | 'cancelled'
-  | 'refunded';
+  | 'refunded'
+  | 'fulfillment_failed';
 
 export interface ShippingSnapshot {
   recipientName: string;
@@ -201,6 +231,7 @@ export interface Order {
   providerOrderId?: string;
   trackingNumber?: string;
   trackingUrl?: string;
+  trackingCarrier?: string;
   shippingSnapshot: ShippingSnapshot;
   subtotalCents: number;
   shippingCents: number;
@@ -212,12 +243,17 @@ export interface Order {
   updatedAt: Date;
 }
 
+export type CalendarTheme = 'modern' | 'classic' | 'minimalist' | 'colorful';
+
 export interface CalendarData {
   startMonth: number; // 1-12
   startYear: number;
-  photos: string[]; // array of 12 image keys
-  theme?: string;
-  captions?: string[]; // optional captions for each month
+  /** 1 to 12 uploaded image keys; fewer than 12 are repeated in order. */
+  photos: string[];
+  theme?: CalendarTheme;
+  captions?: string[]; // optional caption for each month (up to 12)
+  coverTitle?: string;
+  locale?: 'en' | 'cs';
 }
 
 // Payment types
@@ -282,7 +318,51 @@ export interface AuthResponse {
 
 export interface CreateDesignRequest {
   editorState: EditorState;
-  sourceImageKey: string;
+}
+
+export interface UploadImageResponse {
+  originalKey: string;
+  previewKey: string;
+  previewUrl: string;
+  width: number;
+  height: number;
+}
+
+export interface DesignPreviewRequest {
+  editorState: EditorState;
+  /** Optional product variant: crop the preview to that print's aspect ratio. */
+  productVariantId?: string;
+}
+
+export interface DesignPreviewResponse {
+  /** data:image/jpeg;base64,... */
+  image: string;
+  width: number;
+  height: number;
+}
+
+export interface QuoteRequest {
+  productVariantId: string;
+  quantity: number;
+  addressId: string;
+}
+
+export interface QuoteResponse {
+  subtotalCents: number;
+  shippingCents: number;
+  taxCents: number;
+  totalCents: number;
+  currency: string;
+  estimatedDays: number;
+}
+
+export type PaymentMode = 'stripe' | 'mock';
+
+export interface PublicConfig {
+  paymentMode: PaymentMode;
+  stripePublishableKey: string | null;
+  currency: string;
+  printProvider: 'printify' | 'mock';
 }
 
 export interface ShippingEstimateRequest {
@@ -308,9 +388,12 @@ export interface CreatePaymentIntentRequest {
 }
 
 export interface CreatePaymentIntentResponse {
-  clientSecret: string;
+  /** null in mock payment mode (development without Stripe keys). */
+  clientSecret: string | null;
   orderId: string;
   amountCents: number;
+  currency: string;
+  paymentMode: PaymentMode;
 }
 
 export interface OrderWithDetails extends Order {
@@ -338,18 +421,28 @@ export interface ProviderVariant {
 }
 
 export interface ProviderShippingRate {
-  standard: number;
-  express?: number;
+  standard: number; // cents
+  express?: number; // cents
   estimatedDays: number;
 }
 
-export interface ProviderOrderItem {
+export interface ProviderLineItemRef {
   variantId: string;
+  blueprintId?: number;
+  printProviderId?: number;
+}
+
+export interface ProviderOrderItem extends ProviderLineItemRef {
   quantity: number;
-  imageUrl: string;
+  /** position -> publicly reachable HTTPS image URL */
+  printAreas: Record<string, string>;
 }
 
 export interface ProviderOrderRequest {
+  /** Our internal order id: used as the provider's external_id (idempotency). */
+  externalId: string;
+  label?: string;
+  email: string;
   items: ProviderOrderItem[];
   shipping: ShippingSnapshot;
 }
@@ -362,8 +455,12 @@ export interface ProviderOrderResponse {
 }
 
 export interface ProviderOrderStatus {
+  /** Raw provider status. */
   status: string;
+  /** Provider status mapped to our OrderStatus (undefined = no change). */
+  mappedStatus?: OrderStatus;
   trackingNumber?: string;
   trackingUrl?: string;
-  estimatedDelivery?: Date;
+  trackingCarrier?: string;
+  deliveredAt?: string;
 }
