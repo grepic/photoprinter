@@ -1,3 +1,4 @@
+import type { EditorLayout, FrameStyleId } from './creative';
 // User types
 export interface User {
   id: string;
@@ -85,7 +86,7 @@ export interface EditorText {
   shadow: boolean;
 }
 
-export type EditorAspectRatio = 'original' | '4:6' | '5:7' | '8:10' | '1:1';
+export type EditorAspectRatio = 'original' | '4:6' | '5:7' | '8:10' | '1:1' | '4:5' | '9:16';
 
 /** Crop rectangle, normalised 0..1 relative to the rotated source image. */
 export interface EditorCrop {
@@ -105,6 +106,10 @@ export interface EditorState {
   aspectRatio?: EditorAspectRatio;
   crop?: EditorCrop;
   rotation: number; // 0, 90, 180, 270
+  /** Collage of several photos; crop and rotation then do not apply. */
+  layout?: EditorLayout;
+  /** Playful frame drawn at the exact output size (story, film, neon...). */
+  frameStyle?: FrameStyleId;
 }
 
 export interface Design {

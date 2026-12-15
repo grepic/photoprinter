@@ -3,6 +3,11 @@
 Podrobný rozbor původního stavu je v `ROZBOR.md`. Tady je, co se změnilo.
 
 ## Hotové v kódu
+- **Hraní s fotkou (15. 12.):** formáty Story 9:16 a Post 4:5, 9 hravých rámečků
+  (instantní fotka, film, kamera REC, story, neon, třpytky, komiks, washi páska, zlatý)
+  a koláže ze 2 až 4 fotek v 6 rozloženích, s mezerami, barvou pozadí a zaoblenými rohy.
+  Všechno se stejně vykreslí v náhledu i v tisku. Prompt na nový design je v
+  `docs/DESIGN-PROMPT.md`.
 - **Start a účet (podle tvého zadání):** appka se otevře rovnou do fotoaparátu, při
   prvním spuštění ukáže krátkého průvodce (4 kroky, jde znovu otevřít). Fotit, vybrat
   fotku a upravovat jde bez účtu. Registrace nebo přihlášení přijde až u objednávky
@@ -29,7 +34,7 @@ Podrobný rozbor původního stavu je v `ROZBOR.md`. Tady je, co se změnilo.
 
 ## Ověřeno (14. 12. 2026)
 - Knihovny nainstalované, všechno se zkompiluje (server, worker, admin, appka).
-- Testy: 24 + 9 jednotkových a 6 testů na databázi (celá objednávka a host → účet), všechny prošly.
+- Testy: 29 + 9 jednotkových a 8 testů na databázi (celá objednávka, host → účet, koláže a rámečky), všechny prošly.
 - Průchod ukázkou: průvodce, fotoaparát (v prohlížeči bez kamery nabídne knihovnu),
   úprava bez účtu, výběr produktu, výzva k účtu u pokladny, registrace, zpět v pokladně.
 - Spuštěno naživo s místní databází: objednávka prošla od fotky po „doručeno“

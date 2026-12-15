@@ -46,7 +46,12 @@ export function centreCrop(area: Rect, aspect: number): Rect {
 }
 
 /** Converts the normalised crop to pixels and applies the aspect constraint. */
-export function computeCropRect(image: Size, crop: EditorCrop | undefined, aspect: number | null): Rect {
+export function computeCropRect(
+  image: Size,
+  crop: EditorCrop | undefined,
+  aspect: number | null,
+  keepOrientation = false,
+): Rect {
   let rect: Rect = { left: 0, top: 0, width: image.width, height: image.height };
   if (crop) {
     rect = {
@@ -58,7 +63,7 @@ export function computeCropRect(image: Size, crop: EditorCrop | undefined, aspec
     rect.width = clampInt(crop.width * image.width, 1, image.width - rect.left);
     rect.height = clampInt(crop.height * image.height, 1, image.height - rect.top);
   }
-  if (aspect) rect = centreCrop(rect, orientAspect(aspect, rect));
+  if (aspect) rect = centreCrop(rect, keepOrientation ? aspect : orientAspect(aspect, rect));
   return rect;
 }
 

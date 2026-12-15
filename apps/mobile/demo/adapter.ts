@@ -142,10 +142,15 @@ async function route(method: string, url: string, body: Json): Promise<unknown> 
       if (seg[1] === 'preview') {
         const state = body.editorState as EditorState;
         const source = sources.get(state.sourceImageKey) ?? fail(400, 'Photo not found');
-        return composePreview(state, source, (id) => templates.find((t) => t.id === id)?.overlayUrl);
+        return composePreview(state, source, (id) => templates.find((t) => t.id === id)?.overlayUrl, (key) => sources.get(key));
       }
       const state = body.editorState as EditorState;
-      const preview = await composePreview(state, sources.get(state.sourceImageKey) ?? '', (id) => templates.find((t) => t.id === id)?.overlayUrl);
+      const preview = await composePreview(
+        state,
+        sources.get(state.sourceImageKey) ?? '',
+        (id) => templates.find((t) => t.id === id)?.overlayUrl,
+        (key) => sources.get(key),
+      );
       const design = { id: uid(), editorState: state, previewUrl: preview.image, createdAt: now() };
       designs.unshift(design);
       return design;
@@ -227,3 +232,9 @@ export async function demoUpload(uri: string): Promise<Json> {
 
 /** The sample photo, so the demo can be tried without choosing a file. */
 export const demoSamplePhoto: { uri: string; mimeType: string } = { uri: fx.sample.previewUrl, mimeType: 'image/jpeg' };
+
+/** More sample photos, for trying collages in the demo. */
+export const demoSamplePhotos: { uri: string; mimeType: string }[] = [
+  demoSamplePhoto,
+  ...((fx as { extraSamples?: string[] }).extraSamples ?? []).map((uri) => ({ uri, mimeType: 'image/jpeg' })),
+];

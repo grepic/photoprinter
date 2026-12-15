@@ -30,8 +30,10 @@ export class DesignsService {
   private async checkState(userId: string, state: EditorState) {
     const owner = await this.prisma.user.findUnique({ where: { id: userId }, select: { formerGuestIds: true } });
     const ownerIds = [userId, ...(owner?.formerGuestIds ?? [])];
-    if (!isOwnImageKey(ownerIds, state.sourceImageKey) || !(await this.storage.exists(state.sourceImageKey))) {
-      throw new BadRequestException('Unknown photo: upload it first');
+    for (const key of new Set([state.sourceImageKey, ...(state.layout?.photos ?? [])])) {
+      if (!isOwnImageKey(ownerIds, key) || !(await this.storage.exists(key))) {
+        throw new BadRequestException('Unknown photo: upload it first');
+      }
     }
     try {
       return await this.assets.load(TemplateAssetsService.templateIds(state));
@@ -50,6 +52,13 @@ export class DesignsService {
     return buf;
   }
 
+  /** Screen-size photos of a collage, by image key. */
+  private async layoutSources(state: EditorState): Promise<Map<string, Buffer> | undefined> {
+    if (!state.layout) return undefined;
+    const keys = [...new Set(state.layout.photos)];
+    return new Map(await Promise.all(keys.map(async (key) => [key, await this.previewSource(key)] as [string, Buffer])));
+  }
+
   /** Renders the design from the screen-size photo; identical to the print except for resolution. */
   async preview(userId: string, state: EditorState, productVariantId?: string): Promise<DesignPreviewResponse> {
     const assets = await this.checkState(userId, state);
@@ -60,6 +69,7 @@ export class DesignsService {
     }
     const result = await renderDesign({
       source: await this.previewSource(state.sourceImageKey),
+      layoutSources: await this.layoutSources(state),
       editorState: state,
       assets,
       target,
@@ -140,6 +150,7 @@ export class DesignsService {
       const assets = await this.assets.load(TemplateAssetsService.templateIds(state));
       const result = await renderDesign({
         source: await this.previewSource(state.sourceImageKey),
+        layoutSources: await this.layoutSources(state),
         editorState: state,
         assets,
         maxSide: GALLERY_MAX_SIDE,

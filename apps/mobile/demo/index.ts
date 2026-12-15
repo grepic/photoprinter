@@ -4,3 +4,4 @@ export async function demoUpload(_uri: string): Promise<never> {
   throw new Error('Not a demo build');
 }
 export const demoSamplePhoto: { uri: string; mimeType: string } | null = null;
+export const demoSamplePhotos: { uri: string; mimeType: string }[] = [];

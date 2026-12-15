@@ -1,3 +1,4 @@
+import { EDITOR_LAYOUT_IDS, FRAME_STYLE_IDS, LAYOUT_MAX_GAP, LAYOUTS, type EditorLayoutId, type FrameStyleId } from './creative';
 import { z } from 'zod';
 
 // Auth schemas
@@ -95,6 +96,19 @@ export const editorCropSchema = z
     message: 'Crop rectangle must be inside the image',
   });
 
+export const editorLayoutSchema = z
+  .object({
+    id: z.enum(EDITOR_LAYOUT_IDS as [EditorLayoutId, ...EditorLayoutId[]]),
+    photos: z.array(z.string().min(1).max(300)).min(1).max(4),
+    gap: z.number().min(0).max(LAYOUT_MAX_GAP).default(0.02),
+    background: z.string().regex(/^#[0-9a-fA-F]{6}$/).default('#ffffff'),
+    rounded: z.boolean().default(false),
+  })
+  .refine((layout) => layout.photos.length <= LAYOUTS[layout.id].cells.length, {
+    message: 'More photos than the layout has places',
+    path: ['photos'],
+  });
+
 export const editorStateSchema = z.object({
   sourceImageKey: z.string().min(1).max(300),
   filters: editorFilterSchema,
@@ -102,9 +116,15 @@ export const editorStateSchema = z.object({
   overlays: z.array(editorOverlaySchema).max(3).default([]),
   stickers: z.array(editorStickerSchema).max(30).default([]),
   texts: z.array(editorTextSchema).max(10).default([]),
-  aspectRatio: z.enum(['original', '4:6', '5:7', '8:10', '1:1']).optional(),
+  aspectRatio: z.enum(['original', '4:6', '5:7', '8:10', '1:1', '4:5', '9:16']).optional(),
   crop: editorCropSchema.optional(),
   rotation: z.union([z.literal(0), z.literal(90), z.literal(180), z.literal(270)]).default(0),
+  layout: editorLayoutSchema.optional(),
+  frameStyle: z.enum(FRAME_STYLE_IDS as [FrameStyleId, ...FrameStyleId[]]).optional(),
+}).superRefine((state, ctx) => {
+  if (state.layout && state.layout.photos[0] !== state.sourceImageKey) {
+    ctx.addIssue({ code: z.ZodIssueCode.custom, path: ['layout', 'photos', 0], message: 'The first layout photo must be the source image' });
+  }
 });
 
 export const createDesignSchema = z.object({

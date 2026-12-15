@@ -1,13 +1,15 @@
 import sharp, { OverlayOptions } from 'sharp';
-import type { EditorState, EditorText } from '@snapprint/shared';
+import { FIXED_ORIENTATION_ASPECTS, frameStyleSvg, layoutCellRects, layoutCornerRadius, LAYOUTS, type EditorLayout, type EditorState, type EditorText } from '@snapprint/shared';
 import { blurSigma, brightnessMultiplier, contrastLinear, saturationMultiplier, warmthMatrix } from './filters';
-import { computeCropRect, orientTarget, parseAspect, Size } from './geometry';
+import { computeCropRect, orientAspect, orientTarget, parseAspect, Size } from './geometry';
 import { escapeXml, FONT_STACKS } from './fonts';
 
 export interface RenderOptions {
   /** Original (or preview) photo. */
   source: Buffer;
   editorState: EditorState;
+  /** Photos of a collage layout by image key (the first photo may be left out: `source` is used). */
+  layoutSources?: Map<string, Buffer>;
   /** Image buffers (PNG with alpha) of the templates used as overlays and stickers, by template id. */
   assets?: Map<string, Buffer>;
   /** Exact print size in pixels. The image is cropped to its aspect and scaled to it. */
@@ -39,18 +41,22 @@ export async function renderDesign(opts: RenderOptions): Promise<RenderResult> {
   const { editorState: state } = opts;
   const warnings: string[] = [];
 
-  // 1. Orientation: EXIF auto-rotate, then the user's rotation.
-  const rotated = await sharp(opts.source, { failOn: 'none' })
-    .rotate()
-    .rotate(state.rotation || 0)
-    .toBuffer({ resolveWithObject: true });
+  // 1. Orientation: EXIF auto-rotate, then the user's rotation. A collage is
+  //    built straight at the output shape instead.
+  const rotated = state.layout
+    ? await composeLayout(state, state.layout, opts, warnings)
+    : await sharp(opts.source, { failOn: 'none' })
+        .rotate()
+        .rotate(state.rotation || 0)
+        .toBuffer({ resolveWithObject: true });
   const imageSize = { width: rotated.info.width, height: rotated.info.height };
 
   // 2. Crop: the user's rectangle, constrained to the print's aspect ratio.
   const aspect = opts.target
     ? opts.target.width / opts.target.height
     : parseAspect(state.aspectRatio);
-  const rect = computeCropRect(imageSize, state.crop, aspect);
+  const keepOrientation = !opts.target && FIXED_ORIENTATION_ASPECTS.includes(state.aspectRatio ?? '');
+  const rect = computeCropRect(imageSize, state.layout ? undefined : state.crop, aspect, keepOrientation);
   let pipeline = sharp(rotated.data).extract(rect);
 
   // 3. Scale to the output size.
@@ -104,6 +110,10 @@ export async function renderDesign(opts: RenderOptions): Promise<RenderResult> {
     if (placed) layers.push(placed);
   }
 
+  if (state.frameStyle) {
+    layers.push({ input: Buffer.from(frameStyleSvg(state.frameStyle, out.width, out.height)), top: 0, left: 0 });
+  }
+
   for (const sticker of state.stickers || []) {
     const asset = opts.assets?.get(sticker.templateId);
     if (!asset) {
@@ -135,6 +145,73 @@ export async function renderDesign(opts: RenderOptions): Promise<RenderResult> {
     effectiveDpi: opts.target ? Math.round(PRINT_DPI / (out.width / rect.width)) : undefined,
     warnings,
   };
+}
+
+/**
+ * Draws a collage: each photo fills its cell (cropped around its centre), on the
+ * chosen background. The canvas already has the final shape, so the crop step
+ * that follows keeps all of it.
+ */
+async function composeLayout(
+  state: EditorState,
+  layout: EditorLayout,
+  opts: RenderOptions,
+  warnings: string[],
+): Promise<{ data: Buffer; info: { width: number; height: number } }> {
+  const def = LAYOUTS[layout.id];
+  const natural = { width: def.aspect, height: 1 };
+  const wanted = opts.target ? opts.target.width / opts.target.height : parseAspect(state.aspectRatio) ?? def.aspect;
+  const fixed = !opts.target && FIXED_ORIENTATION_ASPECTS.includes(state.aspectRatio ?? '');
+  const aspect = def.aspect === 1 || fixed ? wanted : orientAspect(wanted, natural);
+  const long = opts.target ? Math.max(opts.target.width, opts.target.height) : opts.maxSide || 1200;
+  const width = aspect >= 1 ? long : Math.max(1, Math.round(long * aspect));
+  const height = aspect >= 1 ? Math.max(1, Math.round(long / aspect)) : long;
+
+  const rects = layoutCellRects(layout.id, width, height, layout.gap);
+  const radius = layout.rounded ? layoutCornerRadius(width, height) : 0;
+  const layers: OverlayOptions[] = [];
+  for (const [i, rect] of rects.entries()) {
+    const key = layout.photos[i];
+    const source = key
+      ? opts.layoutSources?.get(key) ?? (key === state.sourceImageKey ? opts.source : undefined)
+      : undefined;
+    let cell: Buffer;
+    if (source) {
+      if (opts.target) {
+        const meta = await sharp(source, { failOn: 'none' }).rotate().metadata();
+        const portrait = (meta.orientation ?? 1) >= 5;
+        const sw = (portrait ? meta.height : meta.width) || rect.width;
+        const sh = (portrait ? meta.width : meta.height) || rect.height;
+        const dpi = Math.round(PRINT_DPI / Math.max(rect.width / sw, rect.height / sh));
+        if (dpi < 150) warnings.push(`Low resolution: photo ${i + 1} is about ${dpi} dpi at this print size`);
+      }
+      cell = await sharp(source, { failOn: 'none' })
+        .rotate()
+        .resize(rect.width, rect.height, { fit: 'cover', position: 'centre' })
+        .png()
+        .toBuffer();
+    } else {
+      if (key) warnings.push(`Layout photo ${key} not found`);
+      // An empty place: shown in previews so the user sees where a photo goes.
+      cell = await sharp({ create: { width: rect.width, height: rect.height, channels: 4, background: { r: 0, g: 0, b: 0, alpha: 0.12 } } })
+        .png()
+        .toBuffer();
+    }
+    if (radius) {
+      const mask = Buffer.from(
+        `<svg xmlns="http://www.w3.org/2000/svg" width="${rect.width}" height="${rect.height}"><rect width="${rect.width}" height="${rect.height}" rx="${radius}" ry="${radius}" fill="#fff"/></svg>`,
+      );
+      cell = await sharp(cell).ensureAlpha().composite([{ input: mask, blend: 'dest-in' }]).png().toBuffer();
+    }
+    layers.push({ input: cell, left: rect.left, top: rect.top });
+  }
+  const hex = layout.background.replace('#', '');
+  const background = { r: parseInt(hex.slice(0, 2), 16), g: parseInt(hex.slice(2, 4), 16), b: parseInt(hex.slice(4, 6), 16) };
+  const data = await sharp({ create: { width, height, channels: 3, background } })
+    .composite(layers)
+    .png()
+    .toBuffer();
+  return { data, info: { width, height } };
 }
 
 async function placeAsset(

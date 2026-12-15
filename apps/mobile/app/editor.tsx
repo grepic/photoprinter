@@ -18,25 +18,27 @@ import { Button } from '../src/components/Button';
 import { AdjustPanel } from '../src/components/editor/AdjustPanel';
 import { CropPanel } from '../src/components/editor/CropPanel';
 import { FramesPanel } from '../src/components/editor/FramesPanel';
+import { LayoutPanel } from '../src/components/editor/LayoutPanel';
 import { PresetsPanel } from '../src/components/editor/PresetsPanel';
 import { StickersPanel } from '../src/components/editor/StickersPanel';
 import { TextPanel } from '../src/components/editor/TextPanel';
 import { EmptyView } from '../src/components/StateViews';
 import { useDesignPreview } from '../src/hooks/useDesignPreview';
 import api, { errorMessage } from '../src/services/api';
-import { editorStateKey, sanitizeEditorState, useEditorStore } from '../src/store/editor';
+import { editorStateKey, missingLayoutPhotos, sanitizeEditorState, useEditorStore } from '../src/store/editor';
 import { useTheme } from '../src/theme';
 import type { CreatedDesign } from '../src/types';
 
-type Tab = 'presets' | 'adjust' | 'frames' | 'stickers' | 'text' | 'crop';
+type Tab = 'presets' | 'layout' | 'adjust' | 'frames' | 'stickers' | 'text' | 'crop';
 
 const TABS: { key: Tab; label: string; panel: () => ReactElement }[] = [
   { key: 'presets', label: 'Presets', panel: () => <PresetsPanel /> },
-  { key: 'adjust', label: 'Adjust', panel: () => <AdjustPanel /> },
   { key: 'frames', label: 'Frames', panel: () => <FramesPanel /> },
+  { key: 'layout', label: 'Collage', panel: () => <LayoutPanel /> },
+  { key: 'crop', label: 'Format', panel: () => <CropPanel /> },
+  { key: 'adjust', label: 'Adjust', panel: () => <AdjustPanel /> },
   { key: 'stickers', label: 'Stickers', panel: () => <StickersPanel /> },
   { key: 'text', label: 'Text', panel: () => <TextPanel /> },
-  { key: 'crop', label: 'Crop', panel: () => <CropPanel /> },
 ];
 
 export default function EditorScreen() {
@@ -66,6 +68,12 @@ export default function EditorScreen() {
   const saveAndContinue = async () => {
     const { editorState, designId, savedKey } = useEditorStore.getState();
     if (!editorState) return;
+    const missing = missingLayoutPhotos(editorState);
+    if (missing > 0) {
+      setTab('layout');
+      Alert.alert('Add the rest of the photos', `The collage has ${missing} empty ${missing === 1 ? 'place' : 'places'}. Add photos or pick a smaller layout.`);
+      return;
+    }
     const key = editorStateKey(editorState);
     setSaving(true);
     try {

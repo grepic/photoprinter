@@ -26,7 +26,7 @@ const STEPS: Step[] = [
   {
     icon: 'color-wand',
     title: 'Make it yours',
-    text: 'Add filters, frames, stickers and text, and crop it to the print size. No account needed.',
+    text: 'Add filters, fun frames, stickers and text. Make it a story, a post or a collage of up to four photos. No account needed.',
     sample: ['color-filter-outline', 'albums-outline', 'happy-outline', 'text-outline'],
   },
   {

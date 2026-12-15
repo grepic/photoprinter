@@ -1,6 +1,6 @@
-import { TEMPLATE_CATEGORIES } from '@snapprint/shared';
+import { FRAME_STYLE_IDS, FRAME_STYLES, TEMPLATE_CATEGORIES } from '@snapprint/shared';
 import { useMemo, useState } from 'react';
-import { Alert, StyleSheet, View } from 'react-native';
+import { Alert, ScrollView, StyleSheet, View } from 'react-native';
 import { MAX_OVERLAYS, useEditorStore } from '../../store/editor';
 import { useTemplatesStore } from '../../store/templates';
 import type { TemplateItem } from '../../types';
@@ -8,6 +8,7 @@ import { humanize } from '../../utils/format';
 import { AppText } from '../AppText';
 import { Button } from '../Button';
 import { Card } from '../Card';
+import { Chip } from '../Chip';
 import { ChipGroup } from '../ChipGroup';
 import { FilterSlider } from '../FilterSlider';
 import { TemplateStrip } from './TemplateStrip';
@@ -20,6 +21,8 @@ export function FramesPanel() {
   const toggleOverlay = useEditorStore((state) => state.toggleOverlay);
   const updateOverlay = useEditorStore((state) => state.updateOverlay);
   const frames = useTemplatesStore((state) => state.frames.items);
+  const frameStyle = useEditorStore((state) => state.editorState?.frameStyle ?? null);
+  const setFrameStyle = useEditorStore((state) => state.setFrameStyle);
   const [category, setCategory] = useState<string>(ALL);
 
   const categoryOptions = useMemo(() => {
@@ -41,6 +44,17 @@ export function FramesPanel() {
 
   return (
     <View style={styles.wrapper}>
+      <AppText variant="label">Fun frames</AppText>
+      <ScrollView horizontal showsHorizontalScrollIndicator={false} contentContainerStyle={styles.styleRow}>
+        <Chip label="None" selected={frameStyle === null} onPress={() => setFrameStyle(null)} />
+        {FRAME_STYLE_IDS.map((id) => (
+          <Chip key={id} label={FRAME_STYLES[id].name} selected={frameStyle === id} onPress={() => setFrameStyle(id)} />
+        ))}
+      </ScrollView>
+      <AppText variant="small">
+        {frameStyle ? FRAME_STYLES[frameStyle].description : 'Film, camcorder, story, neon and more. They fit any format, story included.'}
+      </AppText>
+      <AppText variant="label">Frames</AppText>
       {categoryOptions.length > 2 ? (
         <ChipGroup options={categoryOptions} value={category} onChange={setCategory} />
       ) : null}
@@ -76,6 +90,7 @@ export function FramesPanel() {
 
 const styles = StyleSheet.create({
   wrapper: { gap: 12 },
+  styleRow: { gap: 8, paddingRight: 8 },
   flex: { flex: 1 },
   active: { gap: 8, padding: 12 },
   activeHeader: { flexDirection: 'row', alignItems: 'center' },

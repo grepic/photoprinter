@@ -80,9 +80,11 @@ export async function fulfilOrder(deps: Deps, orderId: string): Promise<string> 
     if (!parsed.success) throw new PermanentError('The design of the order is invalid');
     const state = parsed.data;
     const source = await loadOrFail(deps, state.sourceImageKey);
+    const layoutSources = new Map<string, Buffer>();
+    for (const key of new Set(state.layout?.photos ?? [])) layoutSources.set(key, await loadOrFail(deps, key));
     const assets = await loadTemplateAssets(deps, state);
     for (const target of targets) {
-      const result = await renderDesign({ source, editorState: state, assets, target });
+      const result = await renderDesign({ source, layoutSources, editorState: state, assets, target });
       warnings.push(...result.warnings);
       files[target.position] = await put(target.position, result.buffer);
     }

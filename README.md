@@ -32,6 +32,20 @@ shipping. The customer follows the order until it arrives.
 - The camera uses `expo-camera`; where there is none (a desktop browser), the screen
   offers the photo library instead.
 
+## Formats, fun frames and collages
+
+- **Formats:** besides the print shapes, the editor offers Story 9:16 and Post 4:5. These keep
+  their shape on any photo (a story stays portrait for a landscape photo).
+- **Fun frames** (`frameStyle`): Instant, Film, Camcorder, Story, Neon, Sparkle, Comic,
+  Scrapbook and Gold. They are SVG drawn at the exact output size
+  (`packages/shared/src/creative.ts`), so they look right on a story, a square or a print.
+- **Collages** (`layout`): two to four photos as stacked, side by side, one big and two
+  small, three columns, a grid or a photo booth strip, with spacing, background colour and
+  rounded corners. The collage is built straight at the print size; each photo gets its own
+  low-resolution warning. Every photo must belong to the user, and the first one is the
+  design's `sourceImageKey`.
+- The design brief for a redesign is in `docs/DESIGN-PROMPT.md`.
+
 ## How an order flows
 
 1. The app uploads the photo (`POST /api/images/upload`); the API stores the original and a preview.
@@ -102,7 +116,7 @@ Normal builds do not include any of the demo code.
 
 ```bash
 npm test          # unit tests: rendering, Printify client, storage, pricing, statuses, config
-npm run test:e2e  # on the local database: guest to account (both ways), and a whole order up to shipped
+npm run test:e2e  # on the local database: guest to account, collages and frames, and a whole order up to shipped
 ```
 
 ## Going live

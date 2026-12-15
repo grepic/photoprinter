@@ -1,6 +1,6 @@
 // Browser-only stand-in for the server preview, used by the offline demo build.
 // The real app always shows the server's rendering (packages/core/src/render).
-import type { EditorState } from '@snapprint/shared';
+import { FIXED_ORIENTATION_ASPECTS, frameStyleSvg, layoutCellRects, layoutCornerRadius, LAYOUTS, type EditorState } from '@snapprint/shared';
 
 const images = new Map<string, Promise<HTMLImageElement>>();
 function load(src: string): Promise<HTMLImageElement> {
@@ -34,32 +34,72 @@ export async function composePreview(
   state: EditorState,
   sourceUri: string,
   assetUri: (templateId: string) => string | undefined,
+  sourceOf: (imageKey: string) => string | undefined = () => undefined,
 ): Promise<{ image: string; width: number; height: number }> {
-  const photo = await load(sourceUri);
-  const rotated = state.rotation % 180 !== 0;
-  let sw = rotated ? photo.naturalHeight : photo.naturalWidth;
-  let sh = rotated ? photo.naturalWidth : photo.naturalHeight;
-  // Crop area (normalised) and aspect, as the server does it.
-  let cx = 0, cy = 0, cw = sw, ch = sh;
-  if (state.crop) {
-    cx = state.crop.x * sw; cy = state.crop.y * sh; cw = state.crop.width * sw; ch = state.crop.height * sh;
-  }
-  let aspect = aspectOf(state.aspectRatio);
-  if (aspect && aspect !== 1 && (cw > ch) !== (aspect > 1)) aspect = 1 / aspect;
-  if (aspect) {
-    if (cw / ch > aspect) { const w = ch * aspect; cx += (cw - w) / 2; cw = w; }
-    else { const h = cw / aspect; cy += (ch - h) / 2; ch = h; }
+  const keepShape = FIXED_ORIENTATION_ASPECTS.includes(state.aspectRatio ?? '');
+  let src: HTMLCanvasElement;
+  let cx = 0, cy = 0, cw: number, ch: number;
+  if (state.layout) {
+    // Collage, as the server builds it: every photo fills its cell.
+    const layout = state.layout;
+    const def = LAYOUTS[layout.id];
+    let aspect = aspectOf(state.aspectRatio) ?? def.aspect;
+    if (!keepShape && def.aspect !== 1 && aspect !== 1 && (def.aspect > 1) !== (aspect > 1)) aspect = 1 / aspect;
+    const LONG = 1200;
+    cw = aspect >= 1 ? LONG : Math.round(LONG * aspect);
+    ch = aspect >= 1 ? Math.round(LONG / aspect) : LONG;
+    src = document.createElement('canvas');
+    src.width = cw; src.height = ch;
+    const s = src.getContext('2d')!;
+    s.fillStyle = layout.background;
+    s.fillRect(0, 0, cw, ch);
+    const radius = layout.rounded ? layoutCornerRadius(cw, ch) : 0;
+    const rects = layoutCellRects(layout.id, cw, ch, layout.gap);
+    for (const [i, r] of rects.entries()) {
+      const key = layout.photos[i];
+      const uri = key ? sourceOf(key) ?? (key === state.sourceImageKey ? sourceUri : undefined) : undefined;
+      s.save();
+      s.beginPath();
+      if (radius && typeof s.roundRect === 'function') s.roundRect(r.left, r.top, r.width, r.height, radius);
+      else s.rect(r.left, r.top, r.width, r.height);
+      s.clip();
+      if (uri) {
+        const img = await load(uri);
+        const k = Math.max(r.width / img.naturalWidth, r.height / img.naturalHeight);
+        const dw = img.naturalWidth * k, dh = img.naturalHeight * k;
+        s.drawImage(img, r.left + (r.width - dw) / 2, r.top + (r.height - dh) / 2, dw, dh);
+      } else {
+        s.fillStyle = 'rgba(0,0,0,0.12)';
+        s.fillRect(r.left, r.top, r.width, r.height);
+      }
+      s.restore();
+    }
+  } else {
+    const photo = await load(sourceUri);
+    const rotated = state.rotation % 180 !== 0;
+    const sw = rotated ? photo.naturalHeight : photo.naturalWidth;
+    const sh = rotated ? photo.naturalWidth : photo.naturalHeight;
+    cw = sw; ch = sh;
+    // Crop area (normalised) and aspect, as the server does it.
+    if (state.crop) {
+      cx = state.crop.x * sw; cy = state.crop.y * sh; cw = state.crop.width * sw; ch = state.crop.height * sh;
+    }
+    let aspect = aspectOf(state.aspectRatio);
+    if (!keepShape && aspect && aspect !== 1 && (cw > ch) !== (aspect > 1)) aspect = 1 / aspect;
+    if (aspect) {
+      if (cw / ch > aspect) { const w = ch * aspect; cx += (cw - w) / 2; cw = w; }
+      else { const h = cw / aspect; cy += (ch - h) / 2; ch = h; }
+    }
+    // Rotate the source into an offscreen canvas first.
+    src = document.createElement('canvas');
+    src.width = sw; src.height = sh;
+    const s = src.getContext('2d')!;
+    s.translate(sw / 2, sh / 2);
+    s.rotate((state.rotation * Math.PI) / 180);
+    s.drawImage(photo, -photo.naturalWidth / 2, -photo.naturalHeight / 2);
   }
   const scale = Math.min(1, 1200 / Math.max(cw, ch));
   const W = Math.round(cw * scale), H = Math.round(ch * scale);
-
-  // Rotate the source into an offscreen canvas first.
-  const src = document.createElement('canvas');
-  src.width = sw; src.height = sh;
-  const s = src.getContext('2d')!;
-  s.translate(sw / 2, sh / 2);
-  s.rotate((state.rotation * Math.PI) / 180);
-  s.drawImage(photo, -photo.naturalWidth / 2, -photo.naturalHeight / 2);
 
   const canvas = document.createElement('canvas');
   canvas.width = W; canvas.height = H;
@@ -94,6 +134,10 @@ export async function composePreview(
     const uri = assetUri(o.templateId);
     if (!uri) continue;
     place(await load(uri), o.x * W, o.y * H, W * o.scale, H * o.scale, o.rotation, o.opacity);
+  }
+  if (state.frameStyle) {
+    const svg = frameStyleSvg(state.frameStyle, W, H);
+    ctx.drawImage(await load(`data:image/svg+xml;charset=utf-8,${encodeURIComponent(svg)}`), 0, 0, W, H);
   }
   for (const st of state.stickers) {
     const uri = assetUri(st.templateId);

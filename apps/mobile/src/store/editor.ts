@@ -1,5 +1,9 @@
 import {
   EDITOR_PRESETS,
+  LAYOUTS,
+  type EditorLayout,
+  type EditorLayoutId,
+  type FrameStyleId,
   type EditorAspectRatio,
   type EditorFilter,
   type EditorOverlay,
@@ -44,6 +48,11 @@ export function editorStateKey(state: EditorState): string {
   return JSON.stringify(sanitizeEditorState(state));
 }
 
+/** Places of the collage that still need a photo (0 without a layout). */
+export function missingLayoutPhotos(state: EditorState): number {
+  return state.layout ? Math.max(0, LAYOUTS[state.layout.id].cells.length - state.layout.photos.length) : 0;
+}
+
 export interface EditorPreview {
   uri: string;
   key: string;
@@ -53,6 +62,8 @@ interface EditorStore {
   editorState: EditorState | null;
   /** Local photo (or stored preview) shown until the first server preview arrives. */
   placeholderUri: string | null;
+  /** Local pictures of collage photos by image key, for the layout panel. */
+  photoUris: Record<string, string>;
   preview: EditorPreview | null;
   designId: string | null;
   savedKey: string | null;
@@ -66,6 +77,12 @@ interface EditorStore {
   applyPreset: (preset: EditorPreset['name']) => void;
   rotate: () => void;
   setAspectRatio: (aspectRatio: EditorAspectRatio) => void;
+
+  setFrameStyle: (frameStyle: FrameStyleId | null) => void;
+  setLayout: (id: EditorLayoutId | null) => void;
+  setLayoutPhoto: (index: number, imageKey: string, localUri: string) => void;
+  removeLayoutPhoto: (index: number) => void;
+  updateLayout: (changes: Partial<Pick<EditorLayout, 'gap' | 'background' | 'rounded'>>) => void;
 
   toggleOverlay: (templateId: string) => 'added' | 'removed' | 'limit';
   updateOverlay: (templateId: string, changes: Partial<Omit<EditorOverlay, 'templateId'>>) => void;
@@ -85,6 +102,7 @@ interface EditorStore {
 const empty = {
   editorState: null,
   placeholderUri: null,
+  photoUris: {} as Record<string, string>,
   preview: null,
   designId: null,
   savedKey: null,
@@ -102,6 +120,7 @@ export const useEditorStore = create<EditorStore>()((set, get) => {
         ...empty,
         editorState: createInitialEditorState(sourceImageKey),
         placeholderUri: localUri,
+        photoUris: { [sourceImageKey]: localUri },
       }),
 
     openDesign: (design) =>
@@ -109,6 +128,7 @@ export const useEditorStore = create<EditorStore>()((set, get) => {
         ...empty,
         editorState: design.editorState,
         placeholderUri: design.previewUrl,
+        photoUris: {},
         designId: design.id,
         savedKey: editorStateKey(design.editorState),
       }),
@@ -133,6 +153,45 @@ export const useEditorStore = create<EditorStore>()((set, get) => {
 
     setAspectRatio: (aspectRatio) =>
       updateState((state) => ({ ...state, aspectRatio, crop: undefined })),
+
+    setFrameStyle: (frameStyle) =>
+      updateState((state) => ({ ...state, frameStyle: frameStyle ?? undefined })),
+
+    setLayout: (id) =>
+      updateState((state) => {
+        if (!id) return { ...state, layout: undefined };
+        const photos = (state.layout?.photos ?? [state.sourceImageKey]).slice(0, LAYOUTS[id].cells.length);
+        return {
+          ...state,
+          crop: undefined,
+          rotation: 0,
+          layout: { gap: 0.02, background: '#ffffff', rounded: false, ...state.layout, id, photos },
+        };
+      }),
+
+    setLayoutPhoto: (index, imageKey, localUri) => {
+      set((store) => ({ photoUris: { ...store.photoUris, [imageKey]: localUri } }));
+      updateState((state) => {
+        if (!state.layout) return state;
+        const photos = [...state.layout.photos];
+        photos[Math.min(index, photos.length)] = imageKey;
+        return {
+          ...state,
+          sourceImageKey: photos[0],
+          layout: { ...state.layout, photos },
+        };
+      });
+    },
+
+    removeLayoutPhoto: (index) =>
+      updateState((state) => {
+        if (!state.layout || state.layout.photos.length <= 1) return state;
+        const photos = state.layout.photos.filter((_, i) => i !== index);
+        return { ...state, sourceImageKey: photos[0], layout: { ...state.layout, photos } };
+      }),
+
+    updateLayout: (changes) =>
+      updateState((state) => (state.layout ? { ...state, layout: { ...state.layout, ...changes } } : state)),
 
     toggleOverlay: (templateId) => {
       const state = get().editorState;
@@ -203,6 +262,7 @@ export const useEditorStore = create<EditorStore>()((set, get) => {
       updateState((state) => ({ ...state, texts: state.texts.filter((text) => text.id !== id) })),
 
     resetEdits: () => updateState((state) => createInitialEditorState(state.sourceImageKey)),
+
 
     clear: () => set(empty),
   };
